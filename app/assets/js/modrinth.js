@@ -92,7 +92,7 @@ exports.buscar = async function(o){
     const d = await pedir('/search' + q({
         query: o.texto || null,
         facets: facetas,
-        index: o.texto ? 'relevance' : 'downloads',
+        index: o.orden ?? (o.texto ? 'relevance' : 'downloads'),
         offset: o.offset ?? 0,
         limit: o.limite ?? 20
     }))
@@ -128,6 +128,13 @@ function archivoPrincipal(version){
     return version.files.find(f => f.primary) ?? version.files[0]
 }
 exports.archivoPrincipal = archivoPrincipal
+
+/**
+ * Todas las versiones de un proyecto, de la más nueva a la más vieja.
+ */
+exports.versiones = async function(proyecto){
+    return await pedir(`/project/${encodeURIComponent(proyecto)}/version`) ?? []
+}
 
 /* ---------- Hashes: qué está instalado ---------- */
 

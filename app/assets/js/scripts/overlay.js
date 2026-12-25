@@ -135,6 +135,8 @@ function setOverlayContent(title, description, acknowledge, dismiss = Lang.query
     document.getElementById('overlayDesc').innerHTML = description
     document.getElementById('overlayAcknowledge').innerHTML = acknowledge
     document.getElementById('overlayDismiss').innerHTML = dismiss
+    // "Enviar este error" solo aparece si el aviso lo pide (ofrecerReporte, en ayuda.js).
+    document.getElementById('overlayReporte').hidden = true
 }
 
 /**
@@ -177,7 +179,6 @@ document.getElementById('serverSelectConfirm').addEventListener('click', async (
         if(listings[i].hasAttribute('selected')){
             const serv = (await DistroAPI.getDistribution()).getServerById(listings[i].getAttribute('servid'))
             updateSelectedServer(serv)
-            refreshServerStatus(true)
             toggleOverlay(false)
             return
         }

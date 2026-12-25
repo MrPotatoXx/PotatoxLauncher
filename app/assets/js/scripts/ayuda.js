@@ -223,6 +223,11 @@ async function mostrarAyudaCrash(o){
     arreglar.textContent = boton ?? ''
     arreglar.dataset.gb = ramNueva
     document.getElementById('crashCopiado').hidden = true
+    const reportar = modalCrash.querySelector('[data-accion="reportar"]')
+    reportar.hidden = false
+    reportar.disabled = false
+    reportar.textContent = Lang.queryJS('inicio.reporte.enviar')
+    document.getElementById('crashReporteEstado').hidden = true
     modalCrash.hidden = false
 }
 
@@ -288,4 +293,90 @@ modalCrash.querySelector('[data-accion="carpetaLogs"]').addEventListener('click'
 modalCrash.querySelector('[data-accion="cerrar"]').addEventListener('click', () => {
     modalCrash.hidden = true
     modalCrash.querySelector('[data-accion="arreglar"]').disabled = false
+})
+
+/* ---------- Enviar este error ---------- */
+
+const Reporte = require('./assets/js/reporte')
+
+/** Dónde pasó y qué versión, para el reporte. */
+function datosDeLanzamiento(id){
+    if(id == null){
+        return { donde: '', version: '' }
+    }
+    if(Instancias.esLocal(id)){
+        const inst = Instancias.obtener(id)
+        if(inst == null){
+            return { donde: id, version: '' }
+        }
+        const loader = inst.loader === 'vanilla' ? '' : ` ${nombreLoader(inst.loader)} ${inst.loaderVersion ?? ''}`
+        return { donde: `Instancia: ${inst.nombre}`, version: `Minecraft ${inst.mc}${loader}`.trim() }
+    }
+    const serv = DistroAPI.distribution?.getServerById?.(id)
+    if(serv == null){
+        return { donde: `Servidor: ${id}`, version: '' }
+    }
+    const loader = loaderDeServidor(serv)
+    const modLoader = serv.modules.find(m => ['ForgeHosted', 'Forge', 'Fabric'].includes(m.rawModule.type))
+    const versionLoader = modLoader?.hasMavenComponents() ? modLoader.getMavenComponents().version : ''
+    return {
+        donde: `Servidor: ${serv.rawServer.name}`,
+        version: `Minecraft ${serv.rawServer.minecraftVersion}${loader === 'vanilla' ? '' : ` ${nombreLoader(loader)} ${versionLoader}`}`.trim()
+    }
+}
+
+/**
+ * Envía el reporte y muestra el resultado en el botón y la etiqueta dados.
+ */
+async function enviarReporte(boton, estado, datos){
+    const t = k => Lang.queryJS('inicio.reporte.' + k)
+    boton.disabled = true
+    boton.textContent = t('enviando')
+    estado.hidden = true
+    let r
+    try {
+        r = await Reporte.enviar({ ...datosDeLanzamiento(datos.id), ...datos })
+    } catch(err) {
+        loggerAyuda.error('No se pudo armar el reporte.', err)
+        r = { ok: false, motivo: 'red' }
+    }
+    estado.hidden = false
+    if(r.ok){
+        estado.textContent = Lang.queryJS('inicio.reporte.enviado', { codigo: r.codigo })
+        boton.hidden = true
+    } else {
+        estado.textContent = r.motivo === 'muchos' ? t('muchos') : (r.motivo === 'grande' ? t('grande') : t('noEnviado'))
+        boton.disabled = false
+        boton.textContent = t('enviar')
+    }
+}
+
+/**
+ * Muestra "Enviar este error" en el aviso que está abierto (setOverlayContent lo esconde).
+ *
+ * @param {Object} datos titulo, mensaje y opcionalmente id y java.
+ */
+function ofrecerReporte(datos){
+    const caja = document.getElementById('overlayReporte')
+    const boton = document.getElementById('overlayReportar')
+    const estado = document.getElementById('overlayReporteEstado')
+    boton.hidden = false
+    boton.disabled = false
+    boton.textContent = Lang.queryJS('inicio.reporte.enviar')
+    estado.hidden = true
+    boton.onclick = () => enviarReporte(boton, estado, datos)
+    caja.hidden = false
+}
+
+modalCrash.querySelector('[data-accion="reportar"]').addEventListener('click', e => {
+    const c = crashActual
+    if(c == null){
+        return
+    }
+    enviarReporte(e.currentTarget, document.getElementById('crashReporteEstado'), {
+        id: c.id,
+        titulo: document.getElementById('crashTitulo').textContent,
+        mensaje: [document.getElementById('crashCausa').textContent, document.getElementById('crashSugerencia').textContent].filter(Boolean).join('\n'),
+        logJuego: c.log
+    })
 })

@@ -71,7 +71,6 @@ async function showMainUI(data){
 
     await prepareSettings(true)
     updateSelectedServer(data.getServerById(ConfigManager.getSelectedServer()))
-    refreshServerStatus()
     iniciarInicio(data)
     setTimeout(() => {
         $('#main').show()
@@ -134,7 +133,6 @@ function showFatalStartupError(){
  */
 function onDistroRefresh(data){
     updateSelectedServer(data.getServerById(ConfigManager.getSelectedServer()))
-    refreshServerStatus()
     refrescarInicio(data)
     syncModConfigurations(data)
     ensureJavaSettings(data)

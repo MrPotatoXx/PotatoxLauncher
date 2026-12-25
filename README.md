@@ -22,7 +22,7 @@ Basado en [Helios Launcher](https://github.com/dscalzi/HeliosLauncher) (MIT).
 * 🔎 **Modrinth adentro.** Busca e instala mods, resource packs y shaders filtrados por la versión y el loader de cada instancia, con sus dependencias. El launcher avisa cuando un mod tiene actualización. En los servidores, el buscador muestra solo mods de cliente.
 * 📦 **Compartir instancias.** Exporta una instancia a `.mrpack` (el formato de Modrinth) para pasársela a un amigo, o importa un `.mrpack` o un modpack de Modrinth y la instancia se arma sola.
 * 🩹 **Ayuda cuando el juego se cae.** Si Minecraft se cierra con error, el launcher explica la causa probable (poca RAM, Java equivocado, mod incompatible, duplicado o al que le falta otro) con una sugerencia concreta, y muestra el log con buscador sin abrir herramientas raras.
-* 💬 **Discord.** Tus amigos ven "Jugando Tierras Malditas" (o el nombre de tu instancia). Se apaga en Ajustes.
+* 💬 **Discord.** Tus amigos ven "Jugando Soulbound" (o el nombre de tu instancia). Se apaga en Ajustes.
 * 📁 **Carpetas a un clic.** Mundos, resource packs, shaders, capturas, registros y configuración.
 * ⚙️ **RAM y Java por instancia.** Cada instancia tiene su memoria, su Java y sus argumentos. La RAM por defecto de las instancias nuevas se elige en Ajustes.
 * ✏️ **Editar y duplicar.** Cambia el nombre, el ícono, la versión o el loader (el launcher avisa si eso puede romper tus mundos) y duplica una instancia antes de experimentar.
@@ -31,11 +31,9 @@ Basado en [Helios Launcher](https://github.com/dscalzi/HeliosLauncher) (MIT).
 * 📰 **Noticias y estado.** Noticias del Potato (se abren completas), estado de cada servidor (en línea, jugadores conectados) y de los servicios de Mojang (login, sesiones y skins).
 * 🌐 **Idioma.** Español o inglés.
 
-| ![Vista de Tierras Malditas](docs/images/tierras.jpg) | ![Crear instancia](docs/images/crear.jpg) |
-| :---: | :---: |
-| Vista de un servidor (Tierras Malditas) | Crear instancia |
-| ![Pestaña Mods](docs/images/mods.jpg) | ![Perfil](docs/images/perfil.jpg) |
-| Mods de una instancia | Perfil |
+| ![Crear instancia](docs/images/crear.jpg) | ![Pestaña Mods](docs/images/mods.jpg) | ![Perfil](docs/images/perfil.jpg) |
+| :---: | :---: | :---: |
+| Crear instancia | Mods de una instancia | Perfil |
 
 ## Instalar
 
@@ -93,7 +91,7 @@ El launcher pide `distribution.json` con la cabecera `X-Potatox-Cuenta` (el UUID
 El launcher no depende de que `mc.potatox.me` esté prendido:
 
 * Cada pedido espera como mucho 5 segundos; si no hay respuesta, sigue.
-* Guarda en la carpeta de datos del launcher (`cache-servidor/`) la última copia buena de `servidores-extra.json` y `noticias.json`, y en caché los banners, íconos e imágenes de noticias; `distribution.json` queda guardado al lado, como siempre en Helios. Sin respuesta usa esas copias; sin copias, el arte que viene en el launcher (`tarjeta-generica` y el fondo de Tierras Malditas).
+* Guarda en la carpeta de datos del launcher (`cache-servidor/`) la última copia buena de `servidores-extra.json` y `noticias.json`, y en caché los banners, íconos e imágenes de noticias; `distribution.json` queda guardado al lado, como siempre en Helios. Sin respuesta usa esas copias; sin copias, el arte que viene en el launcher (`tarjeta-generica`).
 * Los servidores que no responden se muestran como **Apagado · sin conexión**. Inicio, Ajustes, Perfil y las instancias propias funcionan igual (Vanilla, Fabric, Forge y NeoForge se bajan de Mojang y de cada loader, no del servidor).
 * Si nunca se bajó la lista de servidores y el servidor está apagado, se entra igual sin servidores; Ajustes oculta las pestañas Mods y Java del servidor.
 
@@ -141,7 +139,6 @@ Tipos de panel:
 | `noticias` | `titulo`?, `max`? (4), `url`? | Noticias con el formato de `noticias.json`: las generales y las de ese servidor, o las de `url` si se indica. Se oculta si no hay. |
 | `link` | `titulo`, `url`, `texto`?, `boton`? | Tarjeta con un botón que abre la URL en el navegador. |
 | `texto` | `titulo`?, `texto`, `ancho`? (`"completo"`) | Texto libre (respeta los saltos de línea). |
-| `tierras` | `url`? | El bloque de Tierras Malditas: tema oscuro, voz de Aldric, Prueba, fragmentos de la corona, Luna de Sangre, conectados y Crónicas (de `reino.json`). |
 
 Un tipo que el launcher no conoce se ignora, así se pueden agregar tipos nuevos sin romper versiones viejas. Sin `paneles`, la vista muestra `estado`, `jugadores` y `noticias`.
 
@@ -159,8 +156,7 @@ Un tipo que el launcher no conoce se ignora, así se pueden agregar tipos nuevos
 | --- | ----- |
 | URL del servidor, timeouts y caché sin conexión | `app/assets/js/servidor.js` (la distribution en `distromanager.js`) |
 | Vista principal, paneles y edición de instancias | `app/landing.ejs`, `app/assets/js/scripts/inicio.js` |
-| Instancias propias y loaders | `app/assets/js/instancias.js` (descargas en `instanciasworker.js`, mods en `modsjar.js`, instalador de Forge y NeoForge en `instaladorforge.js`, que también usa Tierras Malditas) |
-| Bloque de Tierras Malditas | `app/assets/js/scripts/reino.js`, `ambiente.js` y `app/assets/css/reino.css` |
+| Instancias propias y loaders | `app/assets/js/instancias.js` (descargas en `instanciasworker.js`, mods en `modsjar.js`, instalador de Forge y NeoForge en `instaladorforge.js`, que también usan los servidores con Forge) |
 | Modrinth y .mrpack | `app/assets/js/modrinth.js`, `mrpack.js` y `scripts/modrinthui.js` |
 | Ayuda cuando el juego se cae, visor de logs y Discord | `app/assets/js/diagnostico.js`, `registro.js` (logs del launcher en `<userData>/logs`), `discordwrapper.js` y `scripts/ayuda.js` |
 | Noticias (Markdown seguro) | `app/assets/js/markdown.js` |

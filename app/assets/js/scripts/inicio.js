@@ -131,11 +131,48 @@ for(const barra of document.querySelectorAll('.pestanas')){
             if(barra.dataset.grupo === 'servidor' && b.dataset.pestana === 'mods'){
                 modsExtraServidor.cargar()
             }
-            if(barra.dataset.grupo === 'crear'){
-                document.getElementById('crearConfirmar').hidden = b.dataset.pestana !== 'nueva'
+            if(b.dataset.pestana === 'ajustes'){
+                abrirAjustesJuego(barra.dataset.grupo)
             }
         })
     }
+}
+
+/**
+ * Pestaña "Ajustes del juego" de la instancia o el servidor abierto: se arma de
+ * nuevo cada vez, leyendo el options.txt de ese momento.
+ */
+function abrirAjustesJuego(grupo){
+    const path = require('path')
+    const NombresTeclas = require('./assets/js/nombresteclas')
+    if(grupo === 'instancia'){
+        if(instanciaAbierta != null){
+            const carpeta = Instancias.carpeta(instanciaAbierta)
+            crearEditorAjustes(document.getElementById('ajustesInstancia'), { carpeta, jars: () => NombresTeclas.jarsDe(path.join(carpeta, 'mods')) })
+        }
+    } else if(grupo === 'servidor'){
+        const serv = servidorPorId(idVista())
+        if(serv){
+            const carpeta = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
+            crearEditorAjustes(document.getElementById('ajustesServidor'), { carpeta, jars: async () => [...jarsDeServidor(serv), ...await NombresTeclas.jarsDe(path.join(carpeta, 'mods'))] })
+        }
+    }
+}
+
+/** Rutas de los mods (jar) que trae un servidor en la distribution. */
+function jarsDeServidor(serv){
+    const tipos = ['ForgeMod', 'FabricMod', 'LiteMod']
+    const rutas = []
+    const recorrer = mods => {
+        for(const m of mods){
+            if(tipos.includes(m.rawModule.type)){
+                rutas.push(m.getPath())
+            }
+            recorrer(m.subModules ?? [])
+        }
+    }
+    recorrer(serv.modules)
+    return rutas
 }
 
 /**
@@ -171,27 +208,17 @@ function loaderDeServidor(serv){
 
 /**
  * Paneles de la vista del servidor (servidores-extra.json → paneles).
- * Mientras servidores-extra.json no traiga paneles para Tierras Malditas, se
- * usa su bloque de siempre para que no se pierda.
  */
 function panelesDe(id){
     const paneles = extrasServidores[id]?.paneles
     if(Array.isArray(paneles)){
         return paneles.filter(p => p && typeof p.tipo === 'string')
     }
-    if(typeof id === 'string' && id.startsWith('TierrasMalditas')){
-        return [{ tipo: 'estado' }, { tipo: 'tierras' }]
-    }
     return [{ tipo: 'estado' }, { tipo: 'jugadores' }, { tipo: 'noticias' }]
-}
-
-function tieneTierras(id){
-    return panelesDe(id).some(p => p.tipo === 'tierras')
 }
 
 /**
  * El banner sale de servidores-extra.json; sin banner, la tarjeta genérica.
- * (Un servidor con el panel "tierras" y sin banner usa el arte oscuro local.)
  */
 const bannersElegidos = {}
 
@@ -200,8 +227,7 @@ const bannersElegidos = {}
  * debajo, el arte local por si no carga (sin conexión y sin caché).
  */
 function fondoServidor(id){
-    const respaldo = tieneTierras(id) ? 'assets/images/backgrounds/0.jpg' : `${IMG}/tarjeta-generica.jpg`
-    return `url('${Servidor.imagen(arteServidor(id))}'), url('${respaldo}')`
+    return `url('${Servidor.imagen(arteServidor(id))}'), url('${IMG}/tarjeta-generica.jpg')`
 }
 
 function arteServidor(id){
@@ -216,10 +242,6 @@ function arteServidor(id){
     }
     if(extra?.banner){
         return extra.banner
-    }
-    // Sin conexión (o sin banner), el panel "tierras" usa el arte oscuro que viene en el launcher.
-    if(tieneTierras(id)){
-        return 'assets/images/backgrounds/0.jpg'
     }
     return `${IMG}/tarjeta-generica.jpg`
 }
@@ -270,7 +292,7 @@ async function pingServidor(s){
 /* ---------- Navegación ---------- */
 
 function irA(seccion){
-    if(seccion !== seccionActual && ['inicio', 'servidores', 'instancias'].includes(seccionActual)){
+    if(seccion !== seccionActual && ['inicio', 'servidores', 'instancias', 'noticias'].includes(seccionActual)){
         seccionAnterior = seccionActual
     }
     seccionActual = seccion
@@ -288,10 +310,8 @@ function irA(seccion){
         }
     }
     document.getElementById('contenido').scrollTop = 0
-    const tierras = seccion === 'servidor' && tieneTierras(idVista())
-    document.body.toggleAttribute('vistaTierras', tierras)
-    if(typeof window.ambienteActivo === 'function'){
-        window.ambienteActivo(tierras)
+    if(seccion === 'noticias' && typeof alEntrarNoticias === 'function'){
+        alEntrarNoticias()
     }
     if(seccion === 'perfil'){
         refrescarPerfil()
@@ -354,7 +374,6 @@ function pintarContinuar(){
         const serv = distroInicio.getServerById(obj.id)
         nombre.textContent = serv.rawServer.name
         arte.style.backgroundImage = fondoServidor(obj.id)
-        banner.toggleAttribute('tierras', tieneTierras(obj.id))
         banner.style.setProperty('--acento', extrasServidores[obj.id]?.colorAcento ?? 'transparent')
         chips.append(chipLoader(loaderDeServidor(serv), serv.rawServer.minecraftVersion), chipEstado(obj.id))
         ver.textContent = tInicio('verServidor')
@@ -367,7 +386,6 @@ function pintarContinuar(){
         const inst = Instancias.obtener(obj.id)
         nombre.textContent = inst.nombre
         arte.style.backgroundImage = `url('${IMG}/fondo-carga.jpg')`
-        banner.removeAttribute('tierras')
         banner.style.setProperty('--acento', 'transparent')
         chips.append(chipLoader(inst.loader, inst.mc))
         ver.textContent = tInicio('verInstancia')
@@ -403,58 +421,9 @@ function tarjetaNoticia(n){
     textos.append(el('span', 'noticiaResumen', meta))
     textos.append(el('span', 'noticiaLeer', tInicio('noticiaLeer')))
     tarjeta.append(img, textos)
-    tarjeta.addEventListener('click', () => abrirNoticia(n))
+    tarjeta.addEventListener('click', () => abrirNoticia(n, seccionActual))
     return tarjeta
 }
-
-const modalNoticia = document.getElementById('modalNoticia')
-
-/**
- * La noticia completa: título, fecha, etiqueta, imagen y el "contenido" en Markdown
- * (o el resumen si no trae contenido). Con "link", un botón "Ver más".
- */
-function abrirNoticia(n){
-    const img = document.getElementById('noticiaImagenCompleta')
-    img.hidden = !n.imagen
-    if(n.imagen){
-        img.onerror = () => {
-            img.hidden = true
-        }
-        img.src = Servidor.imagen(n.imagen)
-    }
-    const etiqueta = document.getElementById('noticiaEtiquetaCompleta')
-    etiqueta.textContent = n.etiqueta ?? ''
-    etiqueta.hidden = !n.etiqueta
-    document.getElementById('noticiaFechaCompleta').textContent = n.fecha ? fechaCorta(n.fecha) : ''
-    document.getElementById('noticiaTituloCompleto').textContent = n.titulo ?? ''
-    const contenido = document.getElementById('noticiaContenido')
-    contenido.replaceChildren(Markdown.renderizar(n.contenido || n.resumen || ''))
-    contenido.scrollTop = 0
-    const verMas = document.getElementById('noticiaVerMas')
-    const link = typeof n.link === 'string' && /^https?:\/\//i.test(n.link) ? n.link : null
-    verMas.hidden = link == null
-    if(link){
-        verMas.href = link
-    }
-    modalNoticia.hidden = false
-    modalNoticia.querySelector('[data-accion="cerrar"]').focus()
-}
-
-function cerrarNoticia(){
-    modalNoticia.hidden = true
-}
-
-modalNoticia.querySelector('[data-accion="cerrar"]').addEventListener('click', cerrarNoticia)
-modalNoticia.addEventListener('mousedown', e => {
-    if(e.target === modalNoticia){
-        cerrarNoticia()
-    }
-})
-modalNoticia.addEventListener('keydown', e => {
-    if(e.key === 'Escape'){
-        cerrarNoticia()
-    }
-})
 
 async function cargarNoticias(){
     const bloque = document.getElementById('bloqueNoticias')
@@ -462,8 +431,11 @@ async function cargarNoticias(){
     // Sin servidor se muestran las últimas que se bajaron.
     const { datos } = await Servidor.leerJson('noticias.json')
     noticiasCache = Array.isArray(datos?.noticias) ? datos.noticias : []
-    lista.replaceChildren(...noticiasCache.slice(0, 6).map(tarjetaNoticia))
+    // En Inicio solo las 3 más recientes: el resto está en el apartado Noticias.
+    const recientes = [...noticiasCache].sort((a, b) => String(b.fecha ?? '').localeCompare(String(a.fecha ?? ''))).slice(0, 3)
+    lista.replaceChildren(...recientes.map(tarjetaNoticia))
     bloque.style.display = noticiasCache.length > 0 ? '' : 'none'
+    pintarNoticias()
     if(seccionActual === 'servidor'){
         pintarPaneles()
     }
@@ -678,14 +650,6 @@ const PANELES = {
         const panel = panelBase(p.titulo ?? '', p.ancho === 'completo' ? 'anchoCompleto' : '')
         panel.append(el('p', 'panelTexto', p.texto))
         return panel
-    },
-    tierras(p){
-        // El reino vivo: Prueba, Aldric, gemas, Luna de Sangre y cabezas van en el
-        // héroe (reino.js); acá quedan las Crónicas.
-        window.urlReino = p.url || null
-        const panel = panelBase(null, 'anchoCompleto panelTierras')
-        panel.append(document.getElementById('cronicasPanel'))
-        return panel
     }
 }
 
@@ -696,8 +660,6 @@ function pintarPaneles(){
         return
     }
     const cont = document.getElementById('panelesServidor')
-    // Las Crónicas vuelven a su lugar antes de rehacer los paneles.
-    cont.after(document.getElementById('cronicasPanel'))
     cont.replaceChildren()
     // Un servidor "próximamente" solo muestra sus textos, links y noticias.
     const tipos = serv.soloVista ? ['texto', 'link', 'noticias'] : null
@@ -751,10 +713,8 @@ function pintarVistaServidor(){
     if(serv.soloVista){
         elegirPestana('servidor', 'resumen')
     }
-    const tierras = tieneTierras(id)
-    seccion.toggleAttribute('tierras', tierras)
     seccion.style.setProperty('--acento', extrasServidores[id]?.colorAcento ?? '#6CC04A')
-    document.getElementById('fondoReino').style.backgroundImage = fondoServidor(id)
+    document.getElementById('servidorFondo').style.backgroundImage = fondoServidor(id)
     const icono = document.getElementById('servidorIcono')
     icono.hidden = !serv.rawServer.icon
     if(serv.rawServer.icon){
@@ -768,7 +728,6 @@ function pintarVistaServidor(){
     document.getElementById('servidorDescripcion').textContent = serv.rawServer.description ?? ''
     pintarPaneles()
     if(serv.soloVista){
-        document.body.toggleAttribute('vistaTierras', false)
         return
     }
     pintarModsServidor(serv)
@@ -782,10 +741,6 @@ function pintarVistaServidor(){
         conLoader
             ? ['mods', 'config', 'saves', 'resourcepacks', 'shaderpacks', 'screenshots']
             : ['config', 'saves', 'resourcepacks', 'shaderpacks', 'screenshots'])
-    document.body.toggleAttribute('vistaTierras', seccionActual === 'servidor' && tierras)
-    if(seccionActual === 'servidor' && typeof window.ambienteActivo === 'function'){
-        window.ambienteActivo(tierras)
-    }
 }
 
 /* ---------- Instancias propias: tarjetas ---------- */
@@ -1457,14 +1412,40 @@ const creador = selectorVersiones({
     error: crearError
 })
 
-function abrirCrear(){
-    formCrear.reset()
-    elegirPestana('crear', 'nueva')
-    document.getElementById('crearConfirmar').hidden = false
+/**
+ * Pasos de Crear instancia: 'elegir' (cómo empezar), 'nueva' (desde cero) e
+ * 'importar' (usar un modpack).
+ */
+function pasoCrear(paso){
+    elegirPestana('crear', paso)
+    formCrear.setAttribute('paso', paso)
+    document.getElementById('crearTitulo').hidden = paso === 'importar'
+    document.getElementById('crearAcciones').hidden = paso === 'importar'
+    document.getElementById('crearConfirmar').hidden = paso !== 'nueva'
+    formCrear.querySelector('.crearVolver').hidden = paso !== 'nueva'
     crearError.hidden = true
+    if(paso === 'nueva'){
+        document.getElementById('crearNombre').focus()
+    } else if(paso === 'importar'){
+        if(typeof abrirModpacks === 'function'){
+            abrirModpacks()
+        }
+    } else {
+        formCrear.querySelector('[data-accion="desdeCero"]').focus()
+    }
+}
+
+function abrirCrear(paso = 'elegir'){
+    formCrear.reset()
     creador.reiniciar('vanilla')
     modalCrear.hidden = false
-    document.getElementById('crearNombre').focus()
+    pasoCrear(paso)
+}
+
+formCrear.querySelector('[data-accion="desdeCero"]').addEventListener('click', () => pasoCrear('nueva'))
+formCrear.querySelector('[data-accion="usarModpack"]').addEventListener('click', () => pasoCrear('importar'))
+for(const b of formCrear.querySelectorAll('[data-accion="volverCrear"]')){
+    b.addEventListener('click', () => pasoCrear('elegir'))
 }
 
 function cerrarCrear(){
@@ -1484,6 +1465,10 @@ modalCrear.addEventListener('keydown', e => {
 })
 formCrear.addEventListener('submit', async e => {
     e.preventDefault()
+    // Enter en el buscador de modpacks no crea nada.
+    if(formCrear.getAttribute('paso') !== 'nueva'){
+        return
+    }
     const nombre = document.getElementById('crearNombre').value.trim()
     const v = creador.valor()
     if(!nombre || !v.completo){
@@ -1634,6 +1619,77 @@ function refrescarInicio(data){
     pintarServidores()
     pintarContinuar()
 }
+
+/**
+ * "Actualizar datos": vuelve a pedir la distribution, servidores-extra.json, las
+ * noticias, el estado de cada servidor y el de Mojang, sin reiniciar el launcher.
+ */
+let refrescando = false
+async function refrescarTodo(){
+    if(refrescando){
+        return
+    }
+    refrescando = true
+    const botones = [...document.querySelectorAll('[data-accion="actualizarServidores"]')]
+    const t = k => Lang.queryJS('inicio.refrescar.' + k)
+    const ponerTexto = texto => {
+        for(const b of botones){
+            b.querySelector('.textoActualizarServidores').textContent = texto
+        }
+    }
+    const etiqueta = tInicioEjsRefrescar ?? (tInicioEjsRefrescar = botones[0]?.querySelector('.textoActualizarServidores').textContent ?? '')
+    for(const b of botones){
+        b.setAttribute('cargando', '')
+        b.disabled = true
+    }
+    ponerTexto(t('actualizando'))
+    try {
+        const data = await DistroAPI.refreshDistributionOrFallback()
+        if(data != null){
+            if(data.getServerById(ConfigManager.getSelectedServer()) == null && data.getMainServer() != null){
+                ConfigManager.setSelectedServer(data.getMainServer().rawServer.id)
+                ConfigManager.save()
+            }
+            onDistroRefresh(data)
+        }
+        await Promise.all([cargarExtras(), cargarNoticias(), refreshMojangStatuses()])
+        pintarTodo()
+        if(seccionActual === 'servidor'){
+            // El servidor que se estaba viendo puede haber desaparecido.
+            if(servidorPorId(idVista()) == null){
+                irA('servidores')
+            } else {
+                pintarVistaServidor()
+            }
+        }
+        await pingTodos()
+        ponerTexto(Servidor.estado.alcanzable === false ? t('sinConexion') : t('listo'))
+    } catch(err) {
+        loggerInicio.warn('No se pudo actualizar.', err)
+        ponerTexto(t('sinConexion'))
+    } finally {
+        for(const b of botones){
+            b.removeAttribute('cargando')
+            b.disabled = false
+        }
+        refrescando = false
+        setTimeout(() => {
+            if(!refrescando){
+                ponerTexto(etiqueta)
+            }
+        }, 3000)
+    }
+}
+let tInicioEjsRefrescar = null
+for(const b of document.querySelectorAll('[data-accion="actualizarServidores"]')){
+    b.addEventListener('click', refrescarTodo)
+}
+document.addEventListener('keydown', e => {
+    if(e.key === 'F5' && !e.ctrlKey && !e.shiftKey && !e.altKey && getCurrentView() === VIEWS.landing){
+        e.preventDefault()
+        refrescarTodo()
+    }
+})
 
 // Estados y noticias se refrescan solos (en pausa con la ventana minimizada).
 setInterval(() => {

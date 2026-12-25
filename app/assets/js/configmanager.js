@@ -104,6 +104,14 @@ const DEFAULT_CONFIG = {
     modConfigurations: [],
     javaConfig: {},
     minecraftImportOffered: false,
+    // Servidores e instancias donde ya se preguntó si importar ajustes.
+    importOfrecido: [],
+    // Ofrecer el perfil base al abrir un servidor o instancia por primera vez.
+    perfilBaseOfrecer: true,
+    // Última dirección con la que se lanzó cada servidor (para corregir servers.dat).
+    direccionesServidores: {},
+    // Noticias ya vistas (null hasta la primera carga).
+    noticiasLeidas: null,
     ultimaSeleccion: null // { tipo: 'servidor' | 'instancia', id }
 }
 
@@ -849,6 +857,50 @@ exports.getMinecraftImportOffered = function(){
  */
 exports.setMinecraftImportOffered = function(offered){
     config.minecraftImportOffered = offered
+}
+
+/**
+ * @param {string} id Servidor o instancia.
+ * @returns {boolean} Si ya se preguntó si importar ajustes ahí.
+ */
+exports.getImportOfrecido = function(id){
+    return Array.isArray(config.importOfrecido) && config.importOfrecido.includes(id)
+}
+
+exports.getNoticiasLeidas = function(){
+    return Array.isArray(config.noticiasLeidas) ? config.noticiasLeidas : null
+}
+
+exports.setNoticiasLeidas = function(ids){
+    config.noticiasLeidas = ids
+}
+
+exports.getDireccionServidor = function(id){
+    return config.direccionesServidores?.[id] ?? null
+}
+
+exports.setDireccionServidor = function(id, direccion){
+    if(config.direccionesServidores == null || typeof config.direccionesServidores !== 'object'){
+        config.direccionesServidores = {}
+    }
+    config.direccionesServidores[id] = direccion
+}
+
+exports.getPerfilBaseOfrecer = function(){
+    return config.perfilBaseOfrecer !== false
+}
+
+exports.setPerfilBaseOfrecer = function(valor){
+    config.perfilBaseOfrecer = valor
+}
+
+exports.setImportOfrecido = function(id){
+    if(!Array.isArray(config.importOfrecido)){
+        config.importOfrecido = []
+    }
+    if(!config.importOfrecido.includes(id)){
+        config.importOfrecido.push(id)
+    }
 }
 
 // Launcher Settings

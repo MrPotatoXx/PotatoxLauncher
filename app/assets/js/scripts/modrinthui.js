@@ -114,10 +114,7 @@ function crearBuscadorModrinth(o){
         const inst = instalados.get(hit.project_id)
         const boton = el('button', inst ? 'botonSecundario' : 'botonPrincipal')
         boton.type = 'button'
-        if(o.modpacks){
-            boton.textContent = tMr('importar')
-            boton.addEventListener('click', () => importarModpack(hit))
-        } else if(inst?.nueva){
+        if(inst?.nueva){
             boton.textContent = tMr('actualizar')
             boton.className = 'botonPrincipal'
             boton.addEventListener('click', () => actualizar(hit, inst))
@@ -306,22 +303,166 @@ async function importarMrpack(ruta, nombre = null){
     }
 }
 
-async function importarModpack(hit){
+/* ---------- Usar un modpack (paso de Crear instancia) ---------- */
+
+const tMp = (k, p) => Lang.queryJS('inicio.modpack.' + k, p)
+const modpackBuscar = document.getElementById('modpackBuscar')
+const modpackLoader = document.getElementById('modpackLoader')
+const modpackOrden = document.getElementById('modpackOrden')
+const modpackResultados = document.getElementById('modpackResultados')
+const modpackMas = document.getElementById('modpackMas')
+const modpackFicha = document.getElementById('modpackFicha')
+let modpackPagina = 0
+let modpackPedido = 0
+let modpackElegido = null
+let modpacksCargados = false
+
+function fichaVacia(){
+    modpackFicha.replaceChildren(el('p', 'textoSuave modpackFichaVacia', tInicio('modpackElige')))
+}
+
+function tarjetaModpack(hit){
+    const t = el('button', 'tarjetaModpack')
+    t.type = 'button'
+    t.toggleAttribute('selected', modpackElegido === hit.project_id)
+    const icono = el('img', 'resultadoIcono')
+    icono.alt = ''
+    icono.loading = 'lazy'
+    icono.src = hit.icon_url || 'assets/images/potato/icono-64.png'
+    icono.onerror = () => {
+        icono.src = 'assets/images/potato/icono-64.png'
+    }
+    const textos = el('span', 'tarjetaModpackTextos')
+    const loaders = (hit.categories ?? []).filter(c => ['fabric', 'forge', 'neoforge', 'quilt'].includes(c)).map(c => nombreLoader(c) ?? c)
+    const meta = [loaders.join(', '), tMr('descargas', { n: formatoDescargas(hit.downloads ?? 0) })].filter(Boolean).join(' · ')
+    textos.append(el('span', 'resultadoNombre', hit.title), el('span', 'tarjetaModpackMeta', meta))
+    t.append(icono, textos)
+    t.addEventListener('click', () => {
+        modpackElegido = hit.project_id
+        for(const x of modpackResultados.children){
+            x.toggleAttribute('selected', x === t)
+        }
+        pintarFicha(hit)
+    })
+    return t
+}
+
+async function buscarModpacks(desdeCero){
+    const n = ++modpackPedido
+    if(desdeCero){
+        modpackPagina = 0
+        modpackResultados.replaceChildren(el('p', 'textoSuave', tInicio('cargando')))
+    }
+    try {
+        const texto = modpackBuscar.value.trim()
+        const { hits, total } = await Modrinth.buscar({
+            texto,
+            tipo: 'modpack',
+            loader: modpackLoader.value || null,
+            orden: texto && modpackOrden.value === 'downloads' ? 'relevance' : modpackOrden.value,
+            offset: modpackPagina * 20
+        })
+        if(n !== modpackPedido){
+            return
+        }
+        if(desdeCero){
+            modpackResultados.replaceChildren()
+        }
+        if(hits.length === 0 && desdeCero){
+            modpackResultados.append(el('p', 'textoSuave', tMr('sinResultados')))
+        }
+        modpackResultados.append(...hits.map(tarjetaModpack))
+        modpackPagina++
+        modpackMas.hidden = modpackPagina * 20 >= total
+    } catch(err) {
+        loggerMr.warn('Búsqueda de modpacks falló.', err.message)
+        if(n === modpackPedido){
+            modpackResultados.replaceChildren(el('p', 'textoError', tMr('errorBusqueda')))
+        }
+    }
+}
+
+async function pintarFicha(hit){
+    const pedido = hit.project_id
+    modpackFicha.replaceChildren(el('p', 'textoSuave modpackFichaVacia', tMp('cargando')))
+    let versiones
+    try {
+        versiones = await Modrinth.versiones(hit.project_id)
+    } catch(err) {
+        loggerMr.warn('No se pudieron leer las versiones del modpack.', err.message)
+        if(modpackElegido === pedido){
+            modpackFicha.replaceChildren(el('p', 'textoError', tMp('error')))
+        }
+        return
+    }
+    if(modpackElegido !== pedido){
+        return
+    }
+    const cabeza = el('div', 'fichaCabeza')
+    const icono = el('img', 'fichaIcono')
+    icono.alt = ''
+    icono.src = hit.icon_url || 'assets/images/potato/icono-64.png'
+    const titulos = el('div', 'fichaTitulos')
+    titulos.append(el('span', 'fichaNombre', hit.title), el('span', 'textoSuave fichaAutor', tMr('por', { autor: hit.author })))
+    cabeza.append(icono, titulos)
+    const desc = el('p', 'textoSuave fichaDescripcion', hit.description ?? '')
+    const chips = el('div', 'fichaChips')
+    const link = el('a', 'fichaLink', tMr('verEnModrinth'))
+    link.href = Modrinth.urlProyecto(hit)
+
+    if(versiones.length === 0){
+        modpackFicha.replaceChildren(cabeza, desc, el('p', 'textoError', tMp('sinVersiones')), link)
+        return
+    }
+    const campoVersion = el('label', 'campo')
+    const select = el('select')
+    versiones.forEach((v, i) => {
+        const o = el('option', null, `${v.version_number}${v.game_versions?.[0] ? ' · ' + v.game_versions[v.game_versions.length - 1] : ''}`)
+        o.value = String(i)
+        select.append(o)
+    })
+    campoVersion.append(el('span', null, tMp('version')), select)
+    const campoNombre = el('label', 'campo')
+    const nombre = el('input')
+    nombre.type = 'text'
+    nombre.maxLength = 40
+    nombre.value = hit.title.substring(0, 40)
+    campoNombre.append(el('span', null, tMp('nombre')), nombre)
+    const instalar = el('button', 'botonPrincipal fichaInstalar', tMp('instalar'))
+    instalar.type = 'button'
+
+    const pintarChips = () => {
+        const v = versiones[Number(select.value)]
+        const archivo = Modrinth.archivoPrincipal(v)
+        const lista = [
+            ...(v.loaders ?? []).map(l => nombreLoader(l) ?? l),
+            v.game_versions?.length ? tMp('minecraft', { mc: v.game_versions[v.game_versions.length - 1] }) : null,
+            archivo?.size ? tMp('peso', { mb: Math.max(1, Math.round(archivo.size / 1048576)) }) : null
+        ].filter(Boolean)
+        chips.replaceChildren(...lista.map(c => el('span', 'fichaChip', c)))
+    }
+    select.addEventListener('change', pintarChips)
+    pintarChips()
+
+    instalar.addEventListener('click', () => {
+        const v = versiones[Number(select.value)]
+        importarModpackVersion(hit, v, nombre.value.trim() || hit.title)
+    })
+    modpackFicha.replaceChildren(cabeza, desc, chips, campoVersion, campoNombre, instalar, link)
+}
+
+async function importarModpackVersion(hit, version, nombre){
     const os = require('os')
     const fs = require('fs-extra')
     const path = require('path')
     let carpeta = null
     try {
-        const version = await Modrinth.versionCompatible(hit.project_id, { tipo: 'modpack' })
-        if(version == null){
-            throw Object.assign(new Error('sin versión'), { displayable: tMr('modpackSinVersion') })
-        }
         const archivo = Modrinth.archivoPrincipal(version)
         carpeta = await fs.mkdtemp(path.join(os.tmpdir(), 'potatox-mrpack-'))
         const ruta = path.join(carpeta, 'modpack.mrpack')
         cerrarCrear()
         await conProgreso(tMr('bajandoModpack', { nombre: hit.title }), () => Modrinth.bajar(archivo, ruta))
-        await importarMrpack(ruta, hit.title)
+        await importarMrpack(ruta, nombre)
     } catch(err) {
         loggerMr.error('No se pudo importar el modpack.', err)
         mostrarError(tMr('importarErrorTitulo'), err.displayable ?? tMr('importarError'))
@@ -332,17 +473,26 @@ async function importarModpack(hit){
     }
 }
 
-const buscadorModpacks = crearBuscadorModrinth({
-    contenedor: document.getElementById('buscadorModpacks'),
-    tipos: ['modpack'],
-    modpacks: true,
-    contexto: () => ({ mc: null, loader: null, carpetaInstancia: '' })
+/** La llama pasoCrear (inicio.js) al entrar a "Usar un modpack". */
+function abrirModpacks(){
+    if(!modpacksCargados){
+        modpacksCargados = true
+        buscarModpacks(true)
+    }
+    modpackBuscar.focus()
+}
+
+let esperaModpacks = null
+modpackBuscar.addEventListener('input', () => {
+    clearTimeout(esperaModpacks)
+    esperaModpacks = setTimeout(() => buscarModpacks(true), 400)
 })
+modpackLoader.addEventListener('change', () => buscarModpacks(true))
+modpackOrden.addEventListener('change', () => buscarModpacks(true))
+modpackMas.addEventListener('click', () => buscarModpacks(false))
+fichaVacia()
 
-document.querySelector('.pestanas[data-grupo="crear"] [data-pestana="importar"]')
-    .addEventListener('click', () => buscadorModpacks.buscar())
-
-document.querySelector('#zonaMrpack [data-accion="elegirMrpack"]').addEventListener('click', async () => {
+document.querySelector('.pasoModpack [data-accion="elegirMrpack"]').addEventListener('click', async () => {
     const res = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
         title: tMr('mrpackElegir'),
         properties: ['openFile'],
@@ -353,15 +503,20 @@ document.querySelector('#zonaMrpack [data-accion="elegirMrpack"]').addEventListe
     }
 })
 
-const zonaMrpack = document.getElementById('zonaMrpack')
-zonaMrpack.addEventListener('dragenter', e => {
+// Un .mrpack soltado en cualquier parte de Crear instancia.
+const modalCrearSoltar = document.getElementById('modalCrear')
+modalCrearSoltar.addEventListener('dragover', e => {
     e.preventDefault()
-    zonaMrpack.setAttribute('activa', '')
+    modalCrearSoltar.querySelector('.modal').setAttribute('soltando', '')
 })
-zonaMrpack.addEventListener('dragleave', () => zonaMrpack.removeAttribute('activa'))
-zonaMrpack.addEventListener('drop', e => {
+modalCrearSoltar.addEventListener('dragleave', e => {
+    if(e.target === modalCrearSoltar){
+        modalCrearSoltar.querySelector('.modal').removeAttribute('soltando')
+    }
+})
+modalCrearSoltar.addEventListener('drop', e => {
     e.preventDefault()
-    zonaMrpack.removeAttribute('activa')
+    modalCrearSoltar.querySelector('.modal').removeAttribute('soltando')
     const { webUtils } = require('electron')
     const ruta = [...e.dataTransfer.files].map(f => webUtils.getPathForFile(f)).find(r => /\.(mrpack|zip)$/i.test(r))
     if(ruta){

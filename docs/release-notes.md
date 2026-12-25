@@ -1,10 +1,10 @@
 <!-- obligatoria: sí -->
-### Modrinth, compartir instancias y ayuda cuando el juego se cae
+### Ajustes del juego, noticias y modpacks
 
-- **Mods desde el launcher:** en la pestaña Mods de tus instancias puedes buscar e instalar mods, resource packs y shaders de Modrinth. Solo aparece lo que sirve para tu versión y tu loader, se instala con lo que necesita y te avisa cuando un mod tiene actualización.
-- **Mods de cliente en los servidores:** en "Tus mods extra" hay un buscador que muestra solo mods de cliente, como minimapas, shaders y rendimiento.
-- **Compartir instancias:** exporta una instancia a un archivo .mrpack y pásasela a un amigo. Para usarla, ve a Crear instancia → Importar y suelta el archivo. Desde ahí también puedes importar modpacks de Modrinth.
-- **Ayuda cuando el juego se cae:** si Minecraft se cierra con un error, el launcher te dice la causa probable (poca RAM, un mod incompatible o repetido, o uno al que le falta otro) y qué hacer. También puedes ver el log, buscar en él y copiarlo.
-- **Noticias completas:** haz clic en una noticia para leerla entera. En cada servidor salen sus propias noticias.
-- **Servidores que vienen:** los servidores que todavía no abren aparecen como "Próximamente".
-- **Discord:** tus amigos pueden ver a qué estás jugando. Puedes apagarlo en Ajustes.
+- **Ajustes del juego desde el launcher:** cada instancia y servidor tiene la pestaña "Ajustes del juego". Ahí puedes cambiar video (distancia, brillo, FOV, gráficos), sonido, controles y más sin abrir Minecraft. Para cambiar una tecla, haz clic en ella y aprieta la nueva. Las teclas de los mods salen con su nombre y las repetidas se marcan en amarillo.
+- **Perfil base:** guarda tus teclas y opciones favoritas en Ajustes → Minecraft. Cuando abras por primera vez una instancia o un servidor, el launcher te ofrece usarlas.
+- **Noticias:** tienen su propio apartado en la barra lateral, con la noticia destacada arriba y un aviso de cuántas no has leído.
+- **Usar un modpack:** al crear una instancia puedes elegir "Usar un modpack", buscarlo en Modrinth y ver su ficha antes de instalarlo. También puedes soltar un archivo .mrpack en la ventana.
+- **Actualizar servidores:** si un servidor cambia de dirección o puerto, aprieta "Actualizar servidores" (o F5) y al darle Jugar entras con la dirección nueva, sin reiniciar el launcher.
+- **Enviar este error:** si algo falla al descargar o al abrir el juego, puedes mandarle el error al admin con un botón. No se envía tu cuenta ni tu contraseña.
+- **Arreglos:** los servidores sin mods, como Soulbound, vuelven a abrir. Si Java no se puede bajar de un sitio, el launcher lo intenta desde otro.

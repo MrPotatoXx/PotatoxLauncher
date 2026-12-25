@@ -2747,6 +2747,9 @@ async function prepareSettings(first = false) {
     if(selectedSettingsTab === 'settingsTabSkin'){
         prepareSkinTab()
     }
+    if(typeof refrescarPerfilBase === 'function'){
+        refrescarPerfilBase()
+    }
 }
 
 // Prepare the settings UI on startup.

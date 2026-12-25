@@ -15,6 +15,6 @@ sourceGithubLink = "https://github.com/MrPotatoXx/PotatoxLauncher"
 supportLink = "https://github.com/MrPotatoXx/PotatoxLauncher/issues"
 
 [ejs.welcome]
-welcomeHeader = "BIENVENIDO A LAS TIERRAS MALDITAS"
-welcomeDescription = "Este es el launcher de los servidores de Potatox. Inicia sesión con tu cuenta de Microsoft y aprieta Jugar: el launcher instala Java, Minecraft, Forge y todos los mods y configuraciones del modpack, y los mantiene sincronizados con el servidor. Si el pack cambia, se actualiza solo. No hay que bajar zips ni copiar carpetas."
-welcomeDescCTA = "Estás a unos clics de las Tierras Malditas."
+welcomeHeader = "BIENVENIDO A POTATOX"
+welcomeDescription = "Este es el launcher de los servidores de Potatox. Inicia sesión con tu cuenta de Microsoft y aprieta Jugar: el launcher instala Java, Minecraft, el loader y todos los mods y configuraciones de cada servidor, y los mantiene sincronizados con el servidor. Si el pack cambia, se actualiza solo. No hay que bajar zips ni copiar carpetas."
+welcomeDescCTA = "Estás a unos clics de jugar."

@@ -207,6 +207,7 @@ async function lanzarInstancia(id){
                 modulos = perfil.modulos
                 serv = Instancias.construirServidor(inst, modulos, javaMajor)
             }
+            await ofrecerImportarAjustes(objetivoImportInstancia(Instancias.obtener(id)), id)
             await lanzarProceso(serv, versionData, modManifest, null)
         }
 
@@ -357,8 +358,6 @@ const refreshMojangStatuses = async function(){
 }
 
 refreshMojangStatuses()
-// El estado del reino (refreshServerStatus, en reino.js) se refresca en uibinder.js con distributionIndexDone.
-
 // Refresh statuses every hour. The status page itself refreshes every day so...
 let mojangStatusListener = setInterval(() => refreshMojangStatuses(true), 60*60*1000)
 
@@ -374,6 +373,9 @@ function showLaunchFailure(title, desc){
         `<img class="overlayMascota" src="assets/images/potato/mascota-error.png" alt="">${desc}`,
         Lang.queryJS('landing.launch.okay')
     )
+    if(typeof ofrecerReporte === 'function'){
+        ofrecerReporte({ id: idLanzamiento, titulo: title, mensaje: desc })
+    }
     setOverlayHandler(null)
     toggleOverlay(true)
     toggleLaunchArea(false)
@@ -450,6 +452,14 @@ function showJavaDownloadFailure(effectiveJavaOptions, launchAfter){
         Lang.queryJS('landing.systemScan.javaDownloadRetry'),
         Lang.queryJS('landing.systemScan.javaDownloadCancel')
     )
+    if(typeof ofrecerReporte === 'function'){
+        ofrecerReporte({
+            id: idLanzamiento,
+            titulo: Lang.queryJS('landing.systemScan.javaDownloadFailureTitle'),
+            mensaje: Lang.queryJS('landing.systemScan.javaDownloadFailureText', { 'major': effectiveJavaOptions.suggestedMajor }),
+            java: `No se pudo bajar Java ${effectiveJavaOptions.suggestedMajor} (${effectiveJavaOptions.distribution ?? 'distribución por defecto'})`
+        })
+    }
     setOverlayHandler(() => {
         toggleOverlay(false)
         asyncSystemScan(effectiveJavaOptions, launchAfter)
@@ -461,20 +471,32 @@ function showJavaDownloadFailure(effectiveJavaOptions, launchAfter){
     toggleOverlay(true, true)
 }
 
-async function downloadJava(effectiveJavaOptions) {
+/**
+ * Distribuciones de Java a probar, en orden: la pedida y después la otra.
+ * Así, si Adoptium (Temurin) o Corretto está caído, se baja de la otra.
+ *
+ * @param {string} pedida La distribución de javaOptions (puede venir vacía).
+ * @returns {string[]}
+ */
+function distribucionesJava(pedida) {
+    const primera = (pedida || (process.platform === 'darwin' ? 'CORRETTO' : 'TEMURIN')).toUpperCase()
+    const todas = ['TEMURIN', 'CORRETTO']
+    return [primera, ...todas.filter(d => d !== primera)]
+}
 
-    setLaunchDetails(Lang.queryJS('landing.systemScan.javaDownloadPrepare'))
-
-    const asset = await latestOpenJDK(
-        effectiveJavaOptions.suggestedMajor,
-        ConfigManager.getDataDirectory(),
-        effectiveJavaOptions.distribution)
+/**
+ * Busca y descarga el JDK de una distribución.
+ *
+ * @returns {Promise<Object>} El asset descargado.
+ */
+async function descargarJdkDe(distribucion, major) {
+    const asset = await latestOpenJDK(major, ConfigManager.getDataDirectory(), distribucion)
 
     if(asset == null) {
         throw new Error(Lang.queryJS('landing.downloadJava.findJdkFailure'))
     }
 
-    setLaunchDetails(Lang.queryJS('landing.downloadJava.downloadingJava', { 'major': effectiveJavaOptions.suggestedMajor }))
+    setLaunchDetails(Lang.queryJS('landing.downloadJava.downloadingJava', { 'major': major }))
     let received = 0
     await downloadFile(asset.url, asset.path, ({ transferred }) => {
         received = transferred
@@ -486,9 +508,32 @@ async function downloadJava(effectiveJavaOptions) {
         loggerLanding.warn(`Java Download: Expected ${asset.size} bytes but received ${received}`)
         if(!await validateLocalFile(asset.path, asset.algo, asset.hash)) {
             loggerLanding.error(`Hashes do not match, ${asset.id} may be corrupted.`)
-            // Don't know how this could happen, but report it.
             throw new Error(Lang.queryJS('landing.downloadJava.javaDownloadCorruptedError'))
         }
+    }
+
+    return asset
+}
+
+async function downloadJava(effectiveJavaOptions) {
+
+    setLaunchDetails(Lang.queryJS('landing.systemScan.javaDownloadPrepare'))
+
+    const major = effectiveJavaOptions.suggestedMajor
+    let asset = null
+    let ultimoError = null
+    for(const distribucion of distribucionesJava(effectiveJavaOptions.distribution)) {
+        try {
+            asset = await descargarJdkDe(distribucion, major)
+            break
+        } catch(err) {
+            ultimoError = err
+            loggerLanding.warn(`No se pudo bajar Java ${major} de ${distribucion}, probando la siguiente.`, err)
+            setLaunchDetails(Lang.queryJS('landing.systemScan.javaDownloadPrepare'))
+        }
+    }
+    if(asset == null) {
+        throw ultimoError
     }
 
     // Extract
@@ -527,6 +572,8 @@ async function downloadJava(effectiveJavaOptions) {
 
 // Keep reference to Minecraft Process
 let proc
+// Carpeta del juego abierto ahora (el editor de ajustes no guarda ahí mientras tanto).
+let carpetaEnJuego = null
 // Joined server regex
 // Change this if your server uses something different.
 const GAME_JOINED_REGEX = /\[.+\]: Sound engine started/
@@ -625,72 +672,207 @@ async function ensureForgeInstalled(serv, modLoaderData) {
 }
 
 /**
- * La primera vez que se juega un modpack, si la instancia todavía no tiene options.txt
- * y se encuentra un Minecraft del jugador (launcher oficial, CurseForge, Prism...), ofrece
- * traer sus teclas y ajustes desde el más parecido al modpack.
- * Se muestra una sola vez (queda guardado en la config del launcher).
- *
- * @param {Object} serv El servidor seleccionado (HeliosServer).
+ * Destino de la importación de ajustes para una instancia propia.
  */
-async function offerMinecraftImport(serv) {
-    if(ConfigManager.getMinecraftImportOffered()) {
-        return
+function objetivoImportInstancia(inst){
+    return {
+        id: inst.id,
+        name: inst.nombre,
+        mcVersion: inst.mc,
+        loader: inst.loader,
+        modFiles: [],
+        instanceDir: Instancias.carpeta(inst.id),
+        excludeDirs: [ConfigManager.getInstanceDirectory()]
     }
+}
+
+/**
+ * Servidores e instancias de este launcher que ya tienen ajustes (options.txt),
+ * para ofrecerlos como origen. El destino queda afuera.
+ */
+async function fuentesPropiasImport(target){
+    const fs = require('fs-extra')
+    const MinecraftImport = require('./assets/js/minecraftimport')
+    const raiz = ConfigManager.getInstanceDirectory()
+    let carpetas = []
+    try {
+        carpetas = await fs.readdir(raiz)
+    } catch(_err) {
+        return []
+    }
+    const distro = DistroAPI.distribution
+    const fuentes = []
+    for(const id of carpetas){
+        const dir = path.join(raiz, id)
+        if(path.resolve(dir).toLowerCase() === path.resolve(target.instanceDir).toLowerCase()){
+            continue
+        }
+        let nombre = null
+        let mcVersion = null
+        let loader = null
+        if(Instancias.esLocal(id)){
+            const inst = Instancias.obtener(id)
+            if(inst == null){
+                continue
+            }
+            nombre = inst.nombre
+            mcVersion = inst.mc
+            loader = inst.loader
+        } else {
+            const serv = distro?.getServerById?.(id)
+            if(serv == null){
+                continue
+            }
+            nombre = serv.rawServer.name
+            mcVersion = serv.rawServer.minecraftVersion
+        }
+        let mtime
+        try {
+            mtime = (await fs.stat(path.join(dir, 'options.txt'))).mtime
+        } catch(_err) {
+            continue
+        }
+        const info = await MinecraftImport.inspectSource(dir)
+        fuentes.push({ launcher: 'potatox', name: nombre, dir, mcVersion, loader, lastPlayed: mtime, found: info.found, dataVersion: info.dataVersion, versionMatch: mcVersion === target.mcVersion })
+    }
+    // Primero las de la misma versión, después la jugada más reciente.
+    fuentes.sort((a, b) => (b.versionMatch - a.versionMatch) || (b.lastPlayed - a.lastPlayed))
+    return fuentes
+}
+
+/**
+ * La primera vez que se juega un servidor o una instancia (todavía sin options.txt),
+ * pregunta si se quieren traer las teclas y ajustes desde otra instancia de este
+ * launcher, desde otro launcher (oficial, CurseForge, Prism...) o desde una carpeta.
+ * Se pregunta una vez por cada servidor o instancia.
+ *
+ * @param {Object} target De getMinecraftImportTarget (servidores) u objetivoImportInstancia.
+ * @param {string} id El id del servidor o la instancia.
+ */
+async function ofrecerImportarAjustes(target, id) {
     const fs = require('fs-extra')
     const MinecraftImport = require('./assets/js/minecraftimport')
     const q = (key, placeHolders) => Lang.queryJS(`settings.minecraftImport.${key}`, placeHolders)
 
-    const target = await getMinecraftImportTarget(serv)
+    if(ConfigManager.getImportOfrecido(id)) {
+        return
+    }
     if(await fs.pathExists(path.join(target.instanceDir, 'options.txt'))) {
         return
     }
-    let source
+    let fuentes = []
     try {
-        source = (await MinecraftImport.detectSources(target)).find(s => s.found.options)
+        const [propias, externas] = await Promise.all([
+            fuentesPropiasImport(target),
+            MinecraftImport.detectSources(target).catch(err => {
+                loggerLanding.warn('Could not look for Minecraft installations.', err)
+                return []
+            })
+        ])
+        fuentes = [...propias, ...externas.filter(s => s.found.options)]
     } catch(err) {
-        loggerLanding.warn('Could not look for Minecraft installations.', err)
+        loggerLanding.warn('Could not list import sources.', err)
     }
-    if(source == null) {
-        return
+    // El perfil base del launcher va primero y recomendado.
+    if(ConfigManager.getPerfilBaseOfrecer()){
+        try {
+            const PerfilBase = require('./assets/js/perfilbase')
+            const estado = await PerfilBase.estado()
+            if(estado != null){
+                fuentes.unshift({ launcher: 'perfilbase', name: null, dir: PerfilBase.dir(), mcVersion: estado.mc, found: { options: true }, esPerfilBase: true, recommended: true })
+            }
+        } catch(err) {
+            loggerLanding.warn('Could not read the base profile.', err)
+        }
     }
+    fuentes = fuentes.slice(0, 6)
 
-    ConfigManager.setMinecraftImportOffered(true)
+    ConfigManager.setImportOfrecido(id)
     ConfigManager.save()
 
-    const sourceTitle = importSourceTitle(source)
-    let description = q('firstRunDesc', { source: escapeImportHtml(sourceTitle), server: escapeImportHtml(target.name) })
-    if(source.dataVersion != null && source.dataVersion > MinecraftImport.TARGET_DATA_VERSION) {
-        description += `<br><br>${q('newerVersionNote', { mc: escapeImportHtml(target.mcVersion) })}`
+    // Sin nada detectado igual se ofrece elegir una carpeta.
+    let elegida = fuentes[0] ?? null
+    const pintarLista = () => {
+        const filas = fuentes.map((s, i) => {
+            const meta = []
+            if(s.mcVersion) meta.push(escapeImportHtml(s.mcVersion))
+            if(s.loader && s.loader !== 'vanilla') meta.push(escapeImportHtml(q(`loaders.${s.loader}`)))
+            if(s.lastPlayed) meta.push(q('lastPlayed', { ago: formatImportAgo(new Date(s.lastPlayed)) }))
+            return `<button class="settingsImportSourceOption" data-fuente="${i}"${s === elegida ? ' selected' : ''}>`
+                + `<span class="settingsImportSourceName">${escapeImportHtml(importSourceTitle(s))}`
+                + (s.recommended ? ` <span class="settingsImportRecommended">${q('recommended')}</span>` : '') + '</span>'
+                + `<span class="settingsImportSourceMeta">${meta.join(' · ')}</span></button>`
+        })
+        filas.push(`<button class="settingsImportSourceOption" data-fuente="otra"><span class="settingsImportSourceName">${q('primerInicioOtraCarpeta')}</span>`
+            + `<span class="settingsImportSourceMeta">${q('primerInicioOtraCarpetaDesc')}</span></button>`)
+        return `<div class="importPrimerInicio">${filas.join('')}</div>`
     }
 
-    const accepted = await new Promise(resolve => {
-        setOverlayContent(q('firstRunTitle'), description, q('firstRunImport'), q('firstRunLater'))
+    const decision = await new Promise(resolve => {
+        const montar = () => {
+            setOverlayContent(q('primerInicioTitulo'),
+                `${q('primerInicioDesc', { server: escapeImportHtml(target.name) })}${pintarLista()}<span class="importPrimerInicioNota">${q('primerInicioNota')}</span>`,
+                q('firstRunImport'), q('primerInicioNo'))
+            document.getElementById('overlayAcknowledge').disabled = elegida == null
+            for(const b of document.querySelectorAll('.importPrimerInicio [data-fuente]')){
+                b.onclick = async () => {
+                    if(b.dataset.fuente === 'otra'){
+                        const r = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), { properties: ['openDirectory'], title: q('primerInicioOtraCarpeta') })
+                        if(r.canceled || r.filePaths.length === 0){
+                            return
+                        }
+                        const dir = r.filePaths[0]
+                        const info = await MinecraftImport.inspectSource(dir)
+                        if(!info.exists || !info.found.options){
+                            document.querySelector('.importPrimerInicioNota').innerHTML = q('nothingFound')
+                            return
+                        }
+                        const propia = { launcher: 'custom', name: path.basename(dir), dir, found: info.found, dataVersion: info.dataVersion }
+                        fuentes = [propia, ...fuentes.filter(f => f.dir !== dir)].slice(0, 6)
+                        elegida = propia
+                    } else {
+                        elegida = fuentes[Number(b.dataset.fuente)]
+                    }
+                    montar()
+                }
+            }
+        }
+        montar()
         setOverlayHandler(() => {
             toggleOverlay(false)
-            resolve(true)
+            resolve(elegida)
         })
         setDismissHandler(() => {
             toggleOverlay(false)
-            resolve(false)
+            resolve(null)
         })
         toggleOverlay(true, true)
     })
+    document.getElementById('overlayAcknowledge').disabled = false
     setOverlayHandler(null)
     setDismissHandler(null)
-    if(!accepted) {
+    if(decision == null) {
         loggerLanding.info('Minecraft settings import declined.')
         return
     }
 
     try {
         setLaunchDetails(q('importing'))
-        const selection = {}
-        for(const item of MinecraftImport.ITEMS) {
-            selection[item.key] = item.defaultOn && source.found[item.key]
+        const sourceTitle = importSourceTitle(decision)
+        let resumen
+        if(decision.esPerfilBase) {
+            await require('./assets/js/perfilbase').aplicar(target.instanceDir)
+            resumen = `${q('summaryFrom', { source: escapeImportHtml(sourceTitle) })}<br>${q('summaryTo', { server: escapeImportHtml(target.name) })}`
+        } else {
+            const selection = {}
+            for(const item of MinecraftImport.ITEMS) {
+                selection[item.key] = item.defaultOn && decision.found[item.key]
+            }
+            const results = await MinecraftImport.importSettings(decision.dir, target.instanceDir, selection)
+            resumen = buildMinecraftImportSummary(results, sourceTitle, target.name)
         }
-        const results = await MinecraftImport.importSettings(source.dir, target.instanceDir, selection)
         await new Promise(resolve => {
-            setOverlayContent(q('summaryTitle'), buildMinecraftImportSummary(results, sourceTitle, target.name), q('continueButton'))
+            setOverlayContent(q('summaryTitle'), resumen, q('continueButton'))
             setOverlayHandler(() => {
                 toggleOverlay(false)
                 resolve()
@@ -703,6 +885,10 @@ async function offerMinecraftImport(serv) {
         loggerLanding.error('Error while importing Minecraft settings.', err)
     }
     setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
+}
+
+async function offerMinecraftImport(serv) {
+    await ofrecerImportarAjustes(await getMinecraftImportTarget(serv), serv.rawServer.id)
 }
 
 async function dlAsync(login = true) {
@@ -808,7 +994,9 @@ async function dlAsync(login = true) {
         serv.rawServer.id
     )
 
-    const modLoaderData = await distributionIndexProcessor.loadModLoaderVersionJson(serv)
+    // Un servidor Vanilla (sin Forge ni Fabric) no tiene perfil de loader: se lanza como Vanilla.
+    const tieneLoader = serv.modules.some(m => [Type.ForgeHosted, Type.Forge, Type.Fabric].includes(m.rawModule.type))
+    const modLoaderData = tieneLoader ? await distributionIndexProcessor.loadModLoaderVersionJson(serv) : null
     const versionData = await mojangIndexProcessor.getVersionJson()
 
     try {
@@ -838,6 +1026,26 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
         if(!await validateSelectedAccount()) {
             toggleLaunchArea(false)
             return
+        }
+
+        // La lista de servidores del juego queda con la dirección de la distribution
+        // (si el admin cambió el puerto, no se queda con el viejo).
+        if(distro != null && serv.rawServer.address){
+            try {
+                const id = serv.rawServer.id
+                const r = await require('./assets/js/serversdat').asegurarServidor(path.join(ConfigManager.getInstanceDirectory(), id), {
+                    nombre: serv.rawServer.name,
+                    direccion: serv.rawServer.address,
+                    anterior: ConfigManager.getDireccionServidor(id)
+                })
+                if(r !== 'igual'){
+                    loggerLaunchSuite.info(`servers.dat: ${serv.rawServer.name} → ${serv.rawServer.address} (${r}).`)
+                }
+                ConfigManager.setDireccionServidor(id, serv.rawServer.address)
+                ConfigManager.save()
+            } catch(err) {
+                loggerLaunchSuite.warn('No se pudo actualizar servers.dat.', err)
+            }
         }
 
         const authUser = ConfigManager.getSelectedAccount()
@@ -913,6 +1121,7 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
             proc.stderr.on('data', guardarSalida)
             const inicioJuego = Date.now()
             const carpetaJuego = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
+            carpetaEnJuego = carpetaJuego
 
             // Discord: "Jugando <nombre>" (si está activado en Ajustes).
             if(typeof discordJugando === 'function'){
@@ -921,6 +1130,7 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
 
             proc.on('close', code => {
                 proc = null
+                carpetaEnJuego = null
                 if(typeof discordEnLauncher === 'function'){
                     discordEnLauncher()
                 }

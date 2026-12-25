@@ -154,6 +154,33 @@
                     </label>
                 </div>
             </div>
+            <section id="perfilBase" class="perfilBase">
+                <span class="settingsFieldTitle perfilBaseTitulo"><%- lang('settings.perfilBaseTitulo') %></span>
+                <span class="settingsFieldDesc"><%- lang('settings.perfilBaseDesc') %></span>
+                <div class="perfilBaseEstado">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                    <div class="perfilBaseEstadoTextos">
+                        <span id="perfilBaseOrigen"></span>
+                        <span id="perfilBaseDetalle"></span>
+                    </div>
+                </div>
+                <div class="perfilBaseFila">
+                    <select id="perfilBaseFuente" aria-label="<%- lang('settings.perfilBaseTomarDe') %>"></select>
+                    <button type="button" id="perfilBaseTomar" class="perfilBaseBoton"><%- lang('settings.perfilBaseTomar') %></button>
+                </div>
+                <div id="perfilBaseEditable">
+                    <div id="perfilBaseEditor"></div>
+                    <div class="perfilBaseFila">
+                        <select id="perfilBaseDestino" aria-label="<%- lang('settings.perfilBaseAplicarA') %>"></select>
+                        <button type="button" id="perfilBaseAplicar" class="perfilBaseBoton"><%- lang('settings.perfilBaseAplicar') %></button>
+                    </div>
+                </div>
+                <label class="perfilBaseCasilla">
+                    <input type="checkbox" id="perfilBaseOfrecer">
+                    <span><%- lang('settings.perfilBaseOfrecer') %></span>
+                </label>
+                <span id="perfilBaseMensaje" class="perfilBaseMensaje" role="status"></span>
+            </section>
             <div id="settingsImportContainer">
                 <span class="settingsFieldTitle" id="settingsImportHeader"><%- lang('settings.importHeader') %></span>
                 <span class="settingsFieldDesc"><%- lang('settings.importDesc') %></span>
@@ -497,4 +524,6 @@
         </div>
     </div>
     <script src="./assets/js/scripts/settings.js"></script>
+    <script src="./assets/js/scripts/ajustesjuego.js"></script>
+    <script src="./assets/js/scripts/perfilbaseui.js"></script>
 </div>

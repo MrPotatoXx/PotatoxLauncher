@@ -30,6 +30,11 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
                 <%- lang('inicio.navInstancias') %>
             </button>
+            <button class="navBoton" data-seccion="noticias">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 9h3v8a2 2 0 01-2 2"/><path d="M8 9h5M8 13h5"/></svg>
+                <%- lang('inicio.navNoticias') %>
+                <span id="noticiasSinLeer" class="navContador" hidden></span>
+            </button>
         </div>
 
         <div class="navRelleno"></div>
@@ -98,17 +103,14 @@
                 </div>
             </section>
 
-            <section class="bloque" id="bloqueNoticias" style="display: none;">
-                <div class="bloqueCabeza">
-                    <h3 class="tituloPixel"><%- lang('inicio.noticias') %></h3>
-                </div>
-                <div class="grillaNoticias" id="listaNoticias"></div>
-            </section>
-
             <section class="bloque">
                 <div class="bloqueCabeza">
                     <h3 class="tituloPixel"><%- lang('inicio.servidores') %></h3>
                     <span class="textoSuave"><%- lang('inicio.servidoresSub') %></span>
+                    <button type="button" class="botonSecundario botonActualizarServidores" data-accion="actualizarServidores" title="<%- lang('inicio.refrescarAtajo') %>">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 00-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0014.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>
+                        <span class="textoActualizarServidores"><%- lang('inicio.refrescar') %></span>
+                    </button>
                 </div>
                 <div class="grillaTarjetas" id="inicioServidores"></div>
             </section>
@@ -120,6 +122,14 @@
                 </div>
                 <div class="grillaTarjetas" id="inicioInstancias"></div>
             </section>
+
+            <section class="bloque" id="bloqueNoticias" style="display: none;">
+                <div class="bloqueCabeza">
+                    <h3 class="tituloPixel"><%- lang('inicio.noticiasRecientes') %></h3>
+                    <button type="button" class="botonSecundario botonVerTodas" data-accion="verNoticias"><%- lang('inicio.noticiasVerTodas') %></button>
+                </div>
+                <div class="grillaNoticias" id="listaNoticias"></div>
+            </section>
         </section>
 
         <!-- Servidores -->
@@ -129,8 +139,45 @@
                     <h1 class="tituloPixel"><%- lang('inicio.servidores') %></h1>
                     <p class="textoSuave"><%- lang('inicio.servidoresSub') %></p>
                 </div>
+                <button type="button" class="botonSecundario botonActualizarServidores" data-accion="actualizarServidores" title="<%- lang('inicio.refrescarAtajo') %>">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 00-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0014.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>
+                        <span class="textoActualizarServidores"><%- lang('inicio.refrescar') %></span>
+                    </button>
             </header>
             <div class="grillaTarjetas" id="listaServidores"></div>
+        </section>
+
+        <!-- Noticias (noticias.js) -->
+        <section class="seccion" id="seccionNoticias" data-seccion="noticias" hidden>
+            <div id="noticiasPortada">
+                <header class="saludo">
+                    <div>
+                        <h1 class="tituloPixel"><%- lang('inicio.noticias') %></h1>
+                        <p class="textoSuave"><%- lang('inicio.noticiasSub') %></p>
+                    </div>
+                </header>
+                <article id="noticiaDestacada" class="noticiaDestacada" hidden></article>
+                <div id="noticiasFiltros" class="noticiasFiltros" role="toolbar"></div>
+                <div id="noticiasGrilla" class="grillaNoticias grillaNoticiasCompleta"></div>
+                <p id="noticiasVacio" class="textoSuave" hidden><%- lang('inicio.noticiasVacio') %></p>
+            </div>
+            <article id="noticiaLector" class="noticiaLector" hidden>
+                <button type="button" class="botonSecundario noticiaVolver" id="noticiaVolver">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                    <span><%- lang('inicio.volver') %></span>
+                </button>
+                <img id="noticiaImagenCompleta" class="noticiaImagenCompleta" alt="" hidden>
+                <div class="noticiaMeta">
+                    <span id="noticiaEtiquetaCompleta" class="noticiaEtiqueta"></span>
+                    <span id="noticiaFechaCompleta" class="textoSuave"></span>
+                </div>
+                <h2 id="noticiaTituloCompleto" class="tituloPixel"></h2>
+                <div id="noticiaContenido" class="noticiaContenido"></div>
+                <div class="filaBotones">
+                    <a id="noticiaVerMas" class="botonPrincipal" href="#" hidden><%- lang('inicio.noticiaVerMas') %></a>
+                    <button type="button" id="noticiaIrServidor" class="botonSecundario" hidden><%- lang('inicio.noticiaIrServidor') %></button>
+                </div>
+            </article>
         </section>
 
         <!-- Mis instancias -->
@@ -151,29 +198,14 @@
         <!-- Vista de un servidor: plantilla con paneles (servidores-extra.json → paneles). -->
         <section class="seccion" id="seccionServidor" data-seccion="servidor" hidden>
             <div class="servidorHeroe">
-                <div id="fondoReino" class="servidorArte"></div>
-                <canvas id="ambienteBrasas"></canvas>
-                <div id="lunaVelo"></div>
+                <div id="servidorFondo" class="servidorArte"></div>
                 <button class="botonVolver" data-volver aria-label="<%- lang('inicio.volver') %>">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
                 </button>
-                <!-- Panel "tierras" (reino.js): Prueba, voz de Aldric y rótulo de la luna. -->
-                <div id="reinoEscena">
-                    <div id="pruebaBarra" style="display: none;">
-                        <div id="pruebaTexto"></div>
-                        <div id="pruebaRiel"><div id="pruebaLleno"></div></div>
-                    </div>
-                    <div id="aldricVoz" style="display: none;">
-                        <div id="aldricFrase"></div>
-                        <div id="aldricFirma"><%- lang('landing.aldricFirma') %></div>
-                    </div>
-                    <div id="lunaRotulo"><%- lang('landing.lunaRotulo') %></div>
-                </div>
                 <div class="servidorPie">
                     <div class="servidorIdentidad">
                         <div id="servidorIconoMarco">
                             <img id="servidorIcono" alt="">
-                            <div id="coronaGemas"></div>
                         </div>
                         <div class="servidorTextos">
                             <h1 id="servidorNombre" class="tituloPixel"></h1>
@@ -181,8 +213,7 @@
                         </div>
                     </div>
                     <div class="servidorAcciones">
-                        <div id="conectadosCabezas"></div>
-                        <button id="launch_button" class="botonJugar" data-brasas data-accion="jugar"><%- lang('landing.launchButton') %></button>
+                        <button id="launch_button" class="botonJugar" data-accion="jugar"><%- lang('landing.launchButton') %></button>
                     </div>
                 </div>
             </div>
@@ -190,16 +221,12 @@
                 <button role="tab" data-pestana="resumen" aria-selected="true"><%- lang('inicio.pestResumen') %></button>
                 <button role="tab" data-pestana="mods" aria-selected="false"><%- lang('inicio.pestMods') %></button>
                 <button role="tab" data-pestana="carpetas" aria-selected="false"><%- lang('inicio.pestCarpetas') %></button>
+                <button role="tab" data-pestana="ajustes" aria-selected="false"><%- lang('inicio.pestAjustesJuego') %></button>
             </div>
             <div class="servidorCuerpo">
                 <div class="pestana" data-grupo="servidor" data-pestana="resumen">
                     <p id="servidorDescripcion" class="textoSuave"></p>
                     <div id="panelesServidor" class="grillaPaneles"></div>
-                    <!-- Crónicas del panel "tierras"; inicio.js lo mueve dentro de su panel. -->
-                    <div id="cronicasPanel">
-                        <h3 id="cronicasTitulo" class="tituloPixel"><%- lang('landing.cronicasTitle') %></h3>
-                        <div id="cronicasLista"></div>
-                    </div>
                 </div>
                 <div class="pestana" data-grupo="servidor" data-pestana="mods" hidden>
                     <section class="bloqueMods">
@@ -225,6 +252,12 @@
                 <div class="pestana" data-grupo="servidor" data-pestana="carpetas" hidden>
                     <p class="textoSuave"><%- lang('inicio.carpetasServidorNota') %></p>
                     <div id="servidorCarpetas" class="grillaCarpetas"></div>
+                    <div class="filaBotones">
+                        <button class="botonSecundario" data-accion="perfilBase"><%- lang('inicio.usarComoBase') %></button>
+                    </div>
+                </div>
+                <div class="pestana" data-grupo="servidor" data-pestana="ajustes" hidden>
+                    <div id="ajustesServidor"></div>
                 </div>
             </div>
         </section>
@@ -246,6 +279,7 @@
                 <button role="tab" data-pestana="general" aria-selected="true"><%- lang('inicio.pestGeneral') %></button>
                 <button role="tab" data-pestana="mods" aria-selected="false" id="pestanaModsInstancia"><%- lang('inicio.pestMods') %></button>
                 <button role="tab" data-pestana="carpetas" aria-selected="false"><%- lang('inicio.pestCarpetas') %></button>
+                <button role="tab" data-pestana="ajustes" aria-selected="false"><%- lang('inicio.pestAjustesJuego') %></button>
                 <button role="tab" data-pestana="rendimiento" aria-selected="false"><%- lang('inicio.pestRendimiento') %></button>
             </div>
 
@@ -308,6 +342,10 @@
                 <div id="instanciaCarpetas" class="grillaCarpetas"></div>
             </div>
 
+            <div class="pestana" data-grupo="instancia" data-pestana="ajustes" hidden>
+                <div id="ajustesInstancia"></div>
+            </div>
+
             <div class="pestana" data-grupo="instancia" data-pestana="rendimiento" hidden>
                 <div class="panelesInstancia">
                     <section class="panel">
@@ -340,6 +378,7 @@
             </div>
 
             <div class="instanciaPie">
+                <button class="botonSecundario" data-accion="perfilBase"><%- lang('inicio.usarComoBase') %></button>
                 <button class="botonSecundario" data-accion="exportar"><%- lang('inicio.instExportar') %></button>
                 <button class="botonSecundario" data-accion="duplicar"><%- lang('inicio.instDuplicar') %></button>
                 <button class="botonPeligro" data-accion="borrar"><%- lang('inicio.instBorrar') %></button>
@@ -379,19 +418,64 @@
     <!-- Crear instancia -->
     <div id="modalCrear" class="modalFondo" hidden>
         <form class="modal" id="formCrear" autocomplete="off">
-            <h2 class="tituloPixel"><%- lang('inicio.crearTitulo') %></h2>
-            <div class="pestanas" role="tablist" data-grupo="crear">
-                <button type="button" role="tab" data-pestana="nueva" aria-selected="true"><%- lang('inicio.crearNueva') %></button>
-                <button type="button" role="tab" data-pestana="importar" aria-selected="false"><%- lang('inicio.crearImportar') %></button>
-            </div>
-            <div class="pestana" data-grupo="crear" data-pestana="importar" hidden>
-                <div id="zonaMrpack" class="zonaSoltar zonaMrpack">
-                    <span><%- lang('inicio.mrpackSoltar') %></span>
-                    <button type="button" class="botonSecundario" data-accion="elegirMrpack"><%- lang('inicio.mrpackElegir') %></button>
+            <h2 class="tituloPixel" id="crearTitulo"><%- lang('inicio.crearTitulo') %></h2>
+            <!-- Paso 1: cómo empezar. -->
+            <div class="pestana" data-grupo="crear" data-pestana="elegir">
+                <p class="textoSuave crearPregunta"><%- lang('inicio.crearPregunta') %></p>
+                <div class="opcionesCrear">
+                    <button type="button" class="opcionCrear" data-accion="desdeCero">
+                        <span class="opcionCrearIcono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+                        <span class="opcionCrearTitulo"><%- lang('inicio.crearDesdeCero') %></span>
+                        <span class="opcionCrearTexto"><%- lang('inicio.crearDesdeCeroTexto') %></span>
+                    </button>
+                    <button type="button" class="opcionCrear" data-accion="usarModpack">
+                        <span class="opcionCrearIcono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span>
+                        <span class="opcionCrearTitulo"><%- lang('inicio.crearModpack') %></span>
+                        <span class="opcionCrearTexto"><%- lang('inicio.crearModpackTexto') %></span>
+                    </button>
                 </div>
-                <div id="buscadorModpacks"></div>
+                <p class="textoSuave crearNotaSoltar"><%- lang('inicio.mrpackSoltar') %></p>
             </div>
-            <div class="pestana" data-grupo="crear" data-pestana="nueva">
+            <!-- Paso 2b: usar un modpack (Modrinth o .mrpack). -->
+            <div class="pestana pasoModpack" data-grupo="crear" data-pestana="importar" hidden>
+                <div class="modpackCabeza">
+                    <button type="button" class="botonIcono" data-accion="volverCrear" aria-label="<%- lang('inicio.volver') %>">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <h2 class="tituloPixel"><%- lang('inicio.crearModpack') %></h2>
+                    <button type="button" class="botonPunteado" data-accion="elegirMrpack">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg>
+                        <%- lang('inicio.mrpackElegir') %>
+                    </button>
+                </div>
+                <div class="modpackFiltros">
+                    <input type="search" id="modpackBuscar" class="campoBusqueda" placeholder="<%- lang('inicio.modpackBuscar') %>" aria-label="<%- lang('inicio.modpackBuscar') %>">
+                    <select id="modpackLoader" aria-label="<%- lang('inicio.modpackLoader') %>">
+                        <option value=""><%- lang('inicio.modpackTodosLoaders') %></option>
+                        <option value="fabric">Fabric</option>
+                        <option value="forge">Forge</option>
+                        <option value="neoforge">NeoForge</option>
+                        <option value="quilt">Quilt</option>
+                    </select>
+                    <select id="modpackOrden" aria-label="<%- lang('inicio.modpackOrden') %>">
+                        <option value="downloads"><%- lang('inicio.modpackOrdenDescargas') %></option>
+                        <option value="follows"><%- lang('inicio.modpackOrdenSeguidos') %></option>
+                        <option value="newest"><%- lang('inicio.modpackOrdenNuevos') %></option>
+                        <option value="updated"><%- lang('inicio.modpackOrdenActualizados') %></option>
+                    </select>
+                </div>
+                <div class="modpackCuerpo">
+                    <div class="modpackLista">
+                        <div id="modpackResultados" class="modpackResultados"></div>
+                        <button type="button" class="botonSecundario masResultados" id="modpackMas" hidden><%- lang('inicio.modpackVerMas') %></button>
+                    </div>
+                    <aside id="modpackFicha" class="modpackFicha">
+                        <p class="textoSuave modpackFichaVacia"><%- lang('inicio.modpackElige') %></p>
+                    </aside>
+                </div>
+            </div>
+            <!-- Paso 2a: desde cero. -->
+            <div class="pestana" data-grupo="crear" data-pestana="nueva" hidden>
             <label class="campo">
                 <span><%- lang('inicio.crearNombre') %></span>
                 <input type="text" id="crearNombre" maxlength="40" required placeholder="<%- lang('inicio.crearNombrePlaceholder') %>">
@@ -416,35 +500,17 @@
             </label>
             </div>
             <p id="crearError" class="textoError" hidden></p>
-            <div class="modalAcciones">
+            <div class="modalAcciones" id="crearAcciones">
+                <button type="button" class="botonSecundario crearVolver" data-accion="volverCrear" hidden><%- lang('inicio.volver') %></button>
                 <button type="button" class="botonSecundario" data-accion="cancelar"><%- lang('inicio.cancelar') %></button>
                 <button type="submit" class="botonPrincipal" id="crearConfirmar"><%- lang('inicio.crear') %></button>
             </div>
         </form>
     </div>
 
-    <!-- Noticia completa -->
-    <div id="modalNoticia" class="modalFondo" hidden>
-        <article class="modal modalNoticia" role="dialog" aria-modal="true" aria-labelledby="noticiaTituloCompleto">
-            <button class="botonIcono cerrarModal" data-accion="cerrar" aria-label="<%- lang('inicio.actCerrar') %>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-            <img id="noticiaImagenCompleta" class="noticiaImagenCompleta" alt="" hidden>
-            <div class="noticiaMeta">
-                <span id="noticiaEtiquetaCompleta" class="noticiaEtiqueta"></span>
-                <span id="noticiaFechaCompleta" class="textoSuave"></span>
-            </div>
-            <h2 id="noticiaTituloCompleto" class="tituloPixel"></h2>
-            <div id="noticiaContenido" class="noticiaContenido"></div>
-            <div class="modalAcciones">
-                <a id="noticiaVerMas" class="botonPrincipal" href="#" hidden><%- lang('inicio.noticiaVerMas') %></a>
-            </div>
-        </article>
-    </div>
-
-    <!-- Tooltip compartido de gemas y cabezas (reino.js). -->
-    <div id="reinoTooltip"></div>
     <script src="./assets/js/scripts/landing.js"></script>
-    <script src="./assets/js/scripts/reino.js"></script>
     <script src="./assets/js/scripts/inicio.js"></script>
+    <script src="./assets/js/scripts/noticias.js"></script>
     <script src="./assets/js/scripts/ayuda.js"></script>
     <script src="./assets/js/scripts/modrinthui.js"></script>
 </div>

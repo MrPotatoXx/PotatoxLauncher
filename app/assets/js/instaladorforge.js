@@ -1,6 +1,6 @@
 /**
  * Corre el instalador oficial de Forge o NeoForge (--installClient) sobre la carpeta
- * common del launcher. Lo usan Tierras Malditas (ensureForgeInstalled en landing.js)
+ * common del launcher. Lo usan los servidores con Forge (ensureForgeInstalled en landing.js)
  * y las instancias propias con Forge o NeoForge (instancias.js).
  *
  * El instalador baja las librerías y genera los jars de cliente parcheados en

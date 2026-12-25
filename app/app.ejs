@@ -5,12 +5,9 @@
     <script src="./assets/js/scripts/uicore.js"></script>
     <script src="./assets/js/scripts/uibinder.js"></script>
     <link type="text/css" rel="stylesheet" href="./assets/css/launcher.css">
-    <link type="text/css" rel="stylesheet" href="./assets/css/reino.css">
     <link type="text/css" rel="stylesheet" href="./assets/css/potato.css">
 </head>
 <body>
-    <!-- Anuncio de la Luna de Sangre (reino.js); solo se ve en la vista de Tierras Malditas. -->
-    <div id="lunaAnuncio"><%- lang('app.lunaAnuncio') %></div>
     <%- include('frame') %>
     <!-- El juego se cerró con un error -->
     <div id="modalCrash" class="modalFondo" hidden>
@@ -28,6 +25,8 @@
             </div>
             <div class="modalAcciones">
                 <span id="crashCopiado" class="textoSuave" hidden><%- lang('inicio.crashCopiado') %></span>
+                <span id="crashReporteEstado" class="textoSuave" hidden></span>
+                <button class="botonSecundario" data-accion="reportar"><%- lang('overlay.reportar') %></button>
                 <button class="botonSecundario" data-accion="cerrar"><%- lang('inicio.actCerrar') %></button>
             </div>
         </div>
@@ -102,7 +101,6 @@
         <button class="botonPrincipal" data-accion="reiniciar"><%- lang('inicio.actReiniciar') %></button>
         <button class="botonIcono cerrarToast" data-accion="cerrar" aria-label="<%- lang('inicio.actCerrar') %>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <script src="./assets/js/scripts/ambiente.js"></script>
     <script src="./assets/js/scripts/actualizacion.js"></script>
 </body>
 </html>
