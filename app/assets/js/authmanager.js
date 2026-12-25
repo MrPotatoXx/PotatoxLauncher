@@ -188,7 +188,7 @@ async function fullMicrosoftAuthFlow(entryCode, authMode) {
         if(authMode !== AUTH_MODE.MC_REFRESH) {
             const accessTokenResponse = await MicrosoftAuth.getAccessToken(entryCode, authMode === AUTH_MODE.MS_REFRESH, AZURE_CLIENT_ID)
             if(accessTokenResponse.responseStatus === RestResponseStatus.ERROR) {
-                return Promise.reject(microsoftErrorDisplayable(accessTokenResponse.microsoftErrorCode))
+                return rechazoMicrosoft(accessTokenResponse)
             }
             accessToken = accessTokenResponse.data
             accessTokenRaw = accessToken.access_token
@@ -198,19 +198,19 @@ async function fullMicrosoftAuthFlow(entryCode, authMode) {
         
         const xblResponse = await MicrosoftAuth.getXBLToken(accessTokenRaw)
         if(xblResponse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(xblResponse.microsoftErrorCode))
+            return rechazoMicrosoft(xblResponse)
         }
         const xstsResonse = await MicrosoftAuth.getXSTSToken(xblResponse.data)
         if(xstsResonse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(xstsResonse.microsoftErrorCode))
+            return rechazoMicrosoft(xstsResonse)
         }
         const mcTokenResponse = await MicrosoftAuth.getMCAccessToken(xstsResonse.data)
         if(mcTokenResponse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(mcTokenResponse.microsoftErrorCode))
+            return rechazoMicrosoft(mcTokenResponse)
         }
         const mcProfileResponse = await MicrosoftAuth.getMCProfile(mcTokenResponse.data.access_token)
         if(mcProfileResponse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(mcProfileResponse.microsoftErrorCode))
+            return rechazoMicrosoft(mcProfileResponse)
         }
         return {
             accessToken,
@@ -222,8 +222,26 @@ async function fullMicrosoftAuthFlow(entryCode, authMode) {
         }
     } catch(err) {
         log.error(err)
-        return Promise.reject(microsoftErrorDisplayable(MicrosoftErrorCode.UNKNOWN))
+        // Una excepción acá es casi siempre la red (sin respuesta).
+        return Promise.reject({ ...microsoftErrorDisplayable(MicrosoftErrorCode.UNKNOWN), temporal: true })
     }
+}
+
+/**
+ * ¿El error fue de red o de un servidor caído (y no un rechazo de la cuenta)?
+ * Sin respuesta, timeout, 408, 429 o 5xx: es temporal y la cuenta no se toca.
+ */
+function errorTemporal(error){
+    const status = error?.response?.statusCode
+    if(status == null){
+        return true
+    }
+    return status === 408 || status === 429 || status >= 500
+}
+
+/** Rechazo con el aviso para el jugador y si fue temporal (sin internet). */
+function rechazoMicrosoft(respuesta){
+    return Promise.reject({ ...microsoftErrorDisplayable(respuesta.microsoftErrorCode), temporal: errorTemporal(respuesta.error) })
 }
 
 /**
@@ -341,7 +359,8 @@ async function validateSelectedMojangAccount(){
             return true
         }
     }
-    
+    // Sin respuesta del servidor: no se borra la cuenta.
+    return 'sinConexion'
 }
 
 /**
@@ -382,8 +401,9 @@ async function validateSelectedMicrosoftAccount(){
             )
             ConfigManager.save()
             return true
-        } catch(_err) {
-            return false
+        } catch(err) {
+            // Sin internet o Microsoft caído: la cuenta sigue, se reintenta después.
+            return err?.temporal ? 'sinConexion' : false
         }
     } else {
         // Only MC expired, use existing MS token.
@@ -401,8 +421,8 @@ async function validateSelectedMicrosoftAccount(){
             ConfigManager.save()
             return true
         }
-        catch(_err) {
-            return false
+        catch(err) {
+            return err?.temporal ? 'sinConexion' : false
         }
     }
 }
@@ -410,8 +430,8 @@ async function validateSelectedMicrosoftAccount(){
 /**
  * Validate the selected auth account.
  * 
- * @returns {Promise.<boolean>} Promise which resolves to true if the access token is valid,
- * otherwise false.
+ * @returns {Promise.<boolean|'sinConexion'>} true si la sesión es válida, false si hay que
+ * volver a entrar, 'sinConexion' si no se pudo revisar (sin internet): la cuenta se conserva.
  */
 exports.validateSelected = async function(){
     const current = ConfigManager.getSelectedAccount()

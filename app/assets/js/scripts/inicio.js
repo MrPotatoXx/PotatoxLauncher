@@ -125,7 +125,7 @@ for(const barra of document.querySelectorAll('.pestanas')){
     for(const b of barra.querySelectorAll('[role="tab"]')){
         b.addEventListener('click', () => {
             elegirPestana(barra.dataset.grupo, b.dataset.pestana)
-            if(barra.dataset.grupo === 'instancia' && b.dataset.pestana === 'mods'){
+            if(barra.dataset.grupo === 'instancia' && b.dataset.pestana === 'mods' && Instancias.obtener(instanciaAbierta)?.loader !== 'vanilla'){
                 cargarModsInstancia()
             }
             if(barra.dataset.grupo === 'servidor' && b.dataset.pestana === 'mods'){
@@ -148,13 +148,22 @@ function abrirAjustesJuego(grupo){
     if(grupo === 'instancia'){
         if(instanciaAbierta != null){
             const carpeta = Instancias.carpeta(instanciaAbierta)
-            crearEditorAjustes(document.getElementById('ajustesInstancia'), { carpeta, jars: () => NombresTeclas.jarsDe(path.join(carpeta, 'mods')) })
+            const inst = Instancias.obtener(instanciaAbierta)
+            crearEditorAjustes(document.getElementById('ajustesInstancia'), {
+                carpeta,
+                jars: () => NombresTeclas.jarsDe(path.join(carpeta, 'mods')),
+                alUsarComoBase: () => usarComoPerfilBase({ nombre: inst.nombre, mc: inst.mc, dir: carpeta })
+            })
         }
     } else if(grupo === 'servidor'){
         const serv = servidorPorId(idVista())
         if(serv){
             const carpeta = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
-            crearEditorAjustes(document.getElementById('ajustesServidor'), { carpeta, jars: async () => [...jarsDeServidor(serv), ...await NombresTeclas.jarsDe(path.join(carpeta, 'mods'))] })
+            crearEditorAjustes(document.getElementById('ajustesServidor'), {
+                carpeta,
+                jars: async () => [...jarsDeServidor(serv), ...await NombresTeclas.jarsDe(path.join(carpeta, 'mods'))],
+                alUsarComoBase: () => usarComoPerfilBase({ nombre: serv.rawServer.name, mc: serv.rawServer.minecraftVersion, dir: carpeta })
+            })
         }
     }
 }
@@ -269,10 +278,34 @@ function estadoServidor(id){
     return { clave: 'apagado', texto: tInicio('estado.apagado') }
 }
 
+/** Explicación del estado, para el texto al pasar el mouse. */
+function ayudaEstado(clave){
+    try {
+        return Lang.queryJS('inicio.estadoAyuda.' + clave)
+    } catch(_err) {
+        return ''
+    }
+}
+
+/**
+ * JUGAR de un servidor apagado o cerrado: se ve como botón secundario y explica
+ * por qué (igual deja jugar, con un aviso antes).
+ */
+function marcarJugar(boton, id){
+    if(boton == null){
+        return
+    }
+    const clave = id != null ? estadoServidor(id).clave : null
+    const fuera = ['apagado', 'cerrado', 'sinConexion', 'proximamente'].includes(clave)
+    boton.toggleAttribute('servidorFuera', fuera)
+    boton.title = fuera ? ayudaEstado(clave) : ''
+}
+
 function chipEstado(id){
     const e = estadoServidor(id)
     const c = el('span', 'chipEstado')
     c.setAttribute('estado', e.clave)
+    c.title = ayudaEstado(e.clave)
     c.append(el('span', 'punto'), document.createTextNode(e.texto))
     return c
 }
@@ -382,6 +415,7 @@ function pintarContinuar(){
             seleccionarServidor(obj.id)
             lanzarServidor()
         }
+        marcarJugar(banner.querySelector('[data-accion="jugar"]'), obj.id)
     } else {
         const inst = Instancias.obtener(obj.id)
         nombre.textContent = inst.nombre
@@ -391,6 +425,7 @@ function pintarContinuar(){
         ver.textContent = tInicio('verInstancia')
         ver.onclick = () => abrirInstancia(obj.id)
         banner.querySelector('[data-accion="jugar"]').onclick = () => lanzarInstancia(obj.id)
+        marcarJugar(banner.querySelector('[data-accion="jugar"]'), null)
     }
 }
 
@@ -430,7 +465,15 @@ async function cargarNoticias(){
     const lista = document.getElementById('listaNoticias')
     // Sin servidor se muestran las últimas que se bajaron.
     const { datos } = await Servidor.leerJson('noticias.json')
+    const conocidas = noticiasCache.length > 0 ? new Set(noticiasCache.map(idNoticia)) : null
     noticiasCache = Array.isArray(datos?.noticias) ? datos.noticias : []
+    // Noticia nueva desde la última vez que se bajaron (no al abrir el launcher).
+    const nuevas = conocidas ? noticiasCache.filter(n => !conocidas.has(idNoticia(n))) : []
+    if(nuevas.length === 1){
+        notificar(tInicio('avisos.noticiaTitulo'), nuevas[0].titulo ?? '', () => irA('noticias'))
+    } else if(nuevas.length > 1){
+        notificar(tInicio('avisos.noticiasTitulo', { n: nuevas.length }), nuevas.map(n => n.titulo).filter(Boolean).join(' · '), () => irA('noticias'))
+    }
     // En Inicio solo las 3 más recientes: el resto está en el apartado Noticias.
     const recientes = [...noticiasCache].sort((a, b) => String(b.fecha ?? '').localeCompare(String(a.fecha ?? ''))).slice(0, 3)
     lista.replaceChildren(...recientes.map(tarjetaNoticia))
@@ -525,9 +568,16 @@ function pintarServidores(){
 }
 
 async function pingTodos(){
+    avisoConexion('sinInternet', Servidor.estado.alcanzable === false)
     const servidores = distroInicio?.servers ?? []
     await Promise.all(servidores.map(async s => {
-        estadosServidores[s.rawServer.id] = await pingServidor(s)
+        const antes = estadosServidores[s.rawServer.id]
+        const ahora = await pingServidor(s)
+        estadosServidores[s.rawServer.id] = ahora
+        // Aviso solo cuando pasa de apagado a encendido (no en la primera revisión).
+        if(antes != null && antes.online === false && ahora.online === true){
+            notificar(tInicio('avisos.servidorTitulo', { nombre: s.rawServer.name }), tInicio('avisos.servidorTexto'), () => abrirServidor(s.rawServer.id))
+        }
     }))
     pintarServidores()
     pintarContinuar()
@@ -587,6 +637,10 @@ const PANELES = {
     },
     jugadores(p, serv){
         const ping = estadosServidores[serv.rawServer.id]
+        // Apagado o cerrado: "Nadie conectado" no aporta nada (el estado ya lo dice).
+        if(!ping?.online){
+            return null
+        }
         const panel = panelBase(p.titulo ?? tInicio('panel.conectados'))
         const lista = ping?.jugadores ?? []
         if(lista.length > 0){
@@ -680,26 +734,111 @@ function pintarPaneles(){
     }
 }
 
+/**
+ * Mods del servidor con su nombre y versión reales (leídos del jar, si ya se
+ * bajó). Los opcionales se pueden prender y apagar aquí mismo.
+ */
+let pedidoModsServidor = 0
 function pintarModsServidor(serv){
     const cont = document.getElementById('servidorMods')
+    const buscar = document.getElementById('servidorModsBuscar')
     cont.replaceChildren()
     const tipos = ['ForgeMod', 'FabricMod', 'LiteMod']
     const mods = serv.modules.filter(m => tipos.includes(m.rawModule.type))
+    buscar.hidden = mods.length < 12
+    buscar.value = ''
     if(mods.length === 0){
         cont.append(vacio(tInicio('modsServidorVacio')))
         return
     }
-    mods.sort((a, b) => (a.rawModule.name ?? '').localeCompare(b.rawModule.name ?? '', 'es', { sensitivity: 'base' }))
+    const id = serv.rawServer.id
+    const pedido = ++pedidoModsServidor
+    const filas = []
     for(const m of mods){
         const fila = el('div', 'filaMod')
         const textos = el('div', 'modTextos')
-        textos.append(el('span', 'modNombre', m.rawModule.name ?? m.rawModule.id))
-        const version = m.hasMavenComponents() ? m.getMavenComponents().version : ''
-        textos.append(el('span', 'modVersion', [version, m.getRequired().value ? null : tInicio('modOpcional')].filter(Boolean).join(' · ')))
+        const nombre = el('span', 'modNombre', m.rawModule.name ?? m.rawModule.id)
+        const version = el('span', 'modVersion', m.getRequired().value ? '' : tInicio('modOpcional'))
+        textos.append(nombre, version)
         fila.append(textos)
+        if(!m.getRequired().value){
+            fila.append(interruptorOpcional(id, m, fila))
+        }
+        fila.dataset.busqueda = (m.rawModule.name ?? '').toLowerCase()
+        filas.push({ fila, m, nombre, version })
         cont.append(fila)
     }
+    // Nombres de verdad, en segundo plano (el jar puede no estar bajado todavía).
+    ;(async () => {
+        for(const f of filas){
+            if(pedido !== pedidoModsServidor){
+                return
+            }
+            let ruta = null
+            try {
+                ruta = f.m.getPath()
+            } catch(_err) {
+                ruta = null
+            }
+            const info = ruta ? await require('./assets/js/nombresteclas').infoMod(ruta) : { nombre: null, version: null }
+            if(info.nombre){
+                f.nombre.textContent = info.nombre
+                f.nombre.title = f.m.rawModule.name ?? ''
+            }
+            const partes = [info.version, f.m.getRequired().value ? null : tInicio('modOpcional')].filter(Boolean)
+            f.version.textContent = partes.join(' · ')
+            f.fila.dataset.busqueda = `${info.nombre ?? ''} ${f.m.rawModule.name ?? ''}`.toLowerCase()
+        }
+        if(pedido !== pedidoModsServidor){
+            return
+        }
+        const orden = [...filas].sort((x, y) => x.nombre.textContent.localeCompare(y.nombre.textContent, 'es', { sensitivity: 'base' }))
+        cont.append(...orden.map(f => f.fila))
+        filtrarModsServidor()
+    })()
 }
+
+function filtrarModsServidor(){
+    const q = document.getElementById('servidorModsBuscar').value.trim().toLowerCase()
+    for(const fila of document.getElementById('servidorMods').children){
+        if(fila.dataset.busqueda != null){
+            fila.hidden = q !== '' && !fila.dataset.busqueda.includes(q)
+        }
+    }
+}
+document.getElementById('servidorModsBuscar').addEventListener('input', filtrarModsServidor)
+
+/** Interruptor de un mod opcional del servidor (se guarda como en Ajustes → Mods). */
+function interruptorOpcional(idServidor, m, fila){
+    const clave = m.getVersionlessMavenIdentifier()
+    const conf = ConfigManager.getModConfiguration(idServidor)?.mods ?? {}
+    const actual = conf[clave]
+    const activo = actual == null ? m.getRequired().def !== false : (typeof actual === 'object' ? actual.value : actual)
+    fila.toggleAttribute('apagado', !activo)
+    const interruptor = el('label', 'interruptor')
+    const chk = el('input')
+    chk.type = 'checkbox'
+    chk.checked = activo
+    interruptor.title = activo ? tInicio('modDesactivar') : tInicio('modActivar')
+    chk.setAttribute('aria-label', `${m.rawModule.name}: ${interruptor.title}`)
+    chk.addEventListener('change', () => {
+        const modConf = ConfigManager.getModConfiguration(idServidor) ?? { id: idServidor, mods: {} }
+        modConf.mods = modConf.mods ?? {}
+        const previo = modConf.mods[clave]
+        if(previo != null && typeof previo === 'object'){
+            previo.value = chk.checked
+        } else {
+            modConf.mods[clave] = chk.checked
+        }
+        ConfigManager.setModConfiguration(idServidor, modConf)
+        ConfigManager.save()
+        fila.toggleAttribute('apagado', !chk.checked)
+        interruptor.title = chk.checked ? tInicio('modDesactivar') : tInicio('modActivar')
+    })
+    interruptor.append(chk, el('span', 'interruptorRiel'))
+    return interruptor
+}
+
 
 function pintarVistaServidor(){
     const id = idVista()
@@ -725,7 +864,9 @@ function pintarVistaServidor(){
     }
     document.getElementById('servidorNombre').textContent = serv.rawServer.name
     document.getElementById('servidorChips').replaceChildren(chipLoader(loaderDeServidor(serv), serv.rawServer.minecraftVersion), chipEstado(id))
-    document.getElementById('servidorDescripcion').textContent = serv.rawServer.description ?? ''
+    marcarJugar(document.getElementById('launch_button'), id)
+    // La descripción suele empezar con "Fabric 1.21.1 · …", que ya dice el chip.
+    document.getElementById('servidorDescripcion').textContent = sinLoaderAlInicio(serv.rawServer.description ?? '')
     pintarPaneles()
     if(serv.soloVista){
         return
@@ -741,6 +882,18 @@ function pintarVistaServidor(){
         conLoader
             ? ['mods', 'config', 'saves', 'resourcepacks', 'shaderpacks', 'screenshots']
             : ['config', 'saves', 'resourcepacks', 'shaderpacks', 'screenshots'])
+    pintarMundos(document.getElementById('servidorMundos'), pathInicio.join(ConfigManager.getInstanceDirectory(), id), id)
+    try {
+        ConfigManager.ensureJavaConfig(id, serv.effectiveJavaOptions, serv.rawServer.javaOptions?.ram)
+        pintarRendimiento('servidor', id)
+    } catch(err) {
+        loggerInicio.warn('No se pudo leer la configuración de Java del servidor.', err)
+    }
+}
+
+/** Saca "Fabric 1.21.1 · " (o "Vanilla 26.3 - ") del principio de una descripción. */
+function sinLoaderAlInicio(texto){
+    return texto.replace(/^\s*(?:vanilla|fabric|forge|neoforge|quilt)\s+[\d.]+\s*[·\-–—|:]\s*/i, '')
 }
 
 /* ---------- Instancias propias: tarjetas ---------- */
@@ -760,16 +913,125 @@ function pintarIconoInstancia(contenedor, inst){
     }
 }
 
-function tarjetaInstancia(inst){
+/** "hace 3 días · 5 h jugadas" (o nada si nunca se jugó). */
+function textoUsoInstancia(inst){
+    const partes = []
+    if(inst.ultimaVez){
+        partes.push(haceCuanto(inst.ultimaVez))
+    }
+    const seg = inst.tiempoJugado ?? 0
+    if(seg >= 3600){
+        partes.push(tInicio('horasJugadas', { n: Math.round(seg / 360) / 10 }))
+    } else if(seg >= 60){
+        partes.push(tInicio('minutosJugados', { n: Math.round(seg / 60) }))
+    }
+    return partes.join(' · ')
+}
+
+function haceCuanto(fecha){
+    const dias = Math.floor((Date.now() - new Date(fecha).getTime()) / 86400000)
+    if(dias <= 0){
+        return tInicio('jugadaHoy')
+    }
+    if(dias === 1){
+        return tInicio('jugadaAyer')
+    }
+    return tInicio('jugadaHace', { n: dias })
+}
+
+function tarjetaInstancia(inst, conUso = false){
     const t = el('button', 'tarjetaInstancia')
     const icono = el('span', 'iconoLoader')
     pintarIconoInstancia(icono, inst)
     const textos = el('span', 'instTextos')
     textos.append(el('span', 'instNombre', inst.nombre), el('span', 'instVersion', `${nombreLoader(inst.loader)} ${inst.mc}`))
+    const uso = conUso ? textoUsoInstancia(inst) : ''
+    if(uso){
+        textos.append(el('span', 'instUso', uso))
+    }
     t.append(icono, textos)
     t.addEventListener('click', () => abrirInstancia(inst.id))
+    t.addEventListener('contextmenu', e => {
+        e.preventDefault()
+        abrirMenuInstancia(inst, e.clientX, e.clientY, t)
+    })
+    // Teclado: la tecla de menú o Shift+F10 abren el mismo menú.
+    t.addEventListener('keydown', e => {
+        if(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')){
+            e.preventDefault()
+            const r = t.getBoundingClientRect()
+            abrirMenuInstancia(inst, r.left + 20, r.bottom - 6, t)
+        }
+    })
     return t
 }
+
+/* Menú del clic derecho en una instancia. Duplicar y borrar usan los mismos botones
+   (y confirmaciones) que la vista de la instancia. */
+const menuInstancia = document.getElementById('menuInstancia')
+let tarjetaDelMenu = null
+
+function cerrarMenuInstancia(){
+    menuInstancia.hidden = true
+}
+
+function abrirMenuInstancia(inst, x, y, tarjeta){
+    tarjetaDelMenu = tarjeta
+    const opciones = [
+        ['jugar', () => lanzarInstancia(inst.id)],
+        ['abrir', () => abrirInstancia(inst.id)],
+        ['carpeta', () => shell.openPath(Instancias.carpeta(inst.id))],
+        ['duplicar', () => {
+            abrirInstancia(inst.id)
+            seccionInstancia.querySelector('[data-accion="duplicar"]').click()
+        }],
+        ['borrar', () => {
+            abrirInstancia(inst.id)
+            seccionInstancia.querySelector('[data-accion="borrar"]').click()
+        }]
+    ]
+    menuInstancia.replaceChildren()
+    for(const [clave, fn] of opciones){
+        const b = el('button', 'itemMenu' + (clave === 'borrar' ? ' itemPeligro' : ''), tInicio('menuInstancia.' + clave))
+        b.type = 'button'
+        b.setAttribute('role', 'menuitem')
+        b.addEventListener('click', () => {
+            cerrarMenuInstancia()
+            fn()
+        })
+        if(clave === 'borrar'){
+            menuInstancia.append(el('div', 'separadorMenu'))
+        }
+        menuInstancia.append(b)
+    }
+    menuInstancia.hidden = false
+    // Que no se salga de la ventana.
+    const ancho = menuInstancia.offsetWidth
+    const alto = menuInstancia.offsetHeight
+    menuInstancia.style.left = Math.min(x, window.innerWidth - ancho - 8) + 'px'
+    menuInstancia.style.top = Math.min(y, window.innerHeight - alto - 8) + 'px'
+    menuInstancia.querySelector('.itemMenu').focus()
+}
+document.addEventListener('click', e => {
+    if(!menuInstancia.hidden && !menuInstancia.contains(e.target)){
+        cerrarMenuInstancia()
+    }
+})
+document.addEventListener('scroll', cerrarMenuInstancia, true)
+menuInstancia.addEventListener('keydown', e => {
+    const items = [...menuInstancia.querySelectorAll('.itemMenu')]
+    const i = items.indexOf(document.activeElement)
+    if(e.key === 'Escape'){
+        cerrarMenuInstancia()
+        tarjetaDelMenu?.focus()
+    } else if(e.key === 'ArrowDown'){
+        e.preventDefault()
+        items[(i + 1) % items.length]?.focus()
+    } else if(e.key === 'ArrowUp'){
+        e.preventDefault()
+        items[(i - 1 + items.length) % items.length]?.focus()
+    }
+})
 
 function tarjetaNueva(){
     const t = el('button', 'tarjetaNueva')
@@ -779,24 +1041,49 @@ function tarjetaNueva(){
     return t
 }
 
+const instanciasBuscar = document.getElementById('instanciasBuscar')
+const instanciasOrden = document.getElementById('instanciasOrden')
+instanciasOrden.value = ConfigManager.getOrdenInstancias()
+instanciasBuscar.addEventListener('input', () => pintarInstancias())
+instanciasOrden.addEventListener('change', () => {
+    ConfigManager.setOrdenInstancias(instanciasOrden.value)
+    ConfigManager.save()
+    pintarInstancias()
+})
+
+const ORDENES_INSTANCIAS = {
+    reciente: (a, b) => (b.ultimaVez ?? b.creada).localeCompare(a.ultimaVez ?? a.creada),
+    nombre: (a, b) => a.nombre.localeCompare(b.nombre, undefined, { sensitivity: 'base', numeric: true }),
+    jugado: (a, b) => (b.tiempoJugado ?? 0) - (a.tiempoJugado ?? 0),
+    version: (a, b) => b.mc.localeCompare(a.mc, undefined, { numeric: true })
+}
+
 function pintarInstancias(){
-    const lista = Instancias.listar().sort((a, b) => (b.ultimaVez ?? b.creada).localeCompare(a.ultimaVez ?? a.creada))
+    const lista = Instancias.listar().sort(ORDENES_INSTANCIAS.reciente)
     const enInicio = document.getElementById('inicioInstancias')
     const todas = document.getElementById('listaInstancias')
     enInicio.replaceChildren()
     todas.replaceChildren()
+    // Buscador y orden solo en Mis instancias (y solo si hay varias).
+    instanciasBuscar.parentElement.hidden = lista.length < 4
+    const texto = instanciasBuscar.value.trim().toLowerCase()
+    const visibles = lista
+        .filter(i => !texto || `${i.nombre} ${nombreLoader(i.loader)} ${i.mc}`.toLowerCase().includes(texto))
+        .sort(ORDENES_INSTANCIAS[instanciasOrden.value] ?? ORDENES_INSTANCIAS.reciente)
     if(lista.length === 0){
         todas.append(vacio(tInicio('sinInstancias')))
+    } else if(visibles.length === 0){
+        todas.append(vacio(tInicio('sinResultadosInstancias')))
     }
     for(const inst of lista.slice(0, 5)){
         enInicio.append(tarjetaInstancia(inst))
     }
-    enInicio.append(tarjetaNueva())
-    for(const inst of lista){
-        todas.append(tarjetaInstancia(inst))
+    // "Crear instancia" ya está arriba: la tarjeta solo cuando no hay ninguna.
+    if(lista.length === 0){
+        enInicio.append(tarjetaNueva())
     }
-    if(lista.length > 0){
-        todas.append(tarjetaNueva())
+    for(const inst of visibles){
+        todas.append(tarjetaInstancia(inst, true))
     }
 }
 
@@ -1006,33 +1293,24 @@ function abrirInstancia(id, pestana = 'general'){
     document.getElementById('editGuardado').hidden = true
     editor.reiniciar(inst.loader, inst.mc, inst.loaderVersion)
 
-    // Mods solo con loader.
+    // Sin loader no hay mods, pero sí resource packs y shaders: la pestaña se llama "Contenido".
     const conMods = inst.loader !== 'vanilla'
-    document.getElementById('pestanaModsInstancia').hidden = !conMods
-    if(pestana === 'mods' && !conMods){
-        pestana = 'general'
-    }
+    document.getElementById('pestanaModsInstancia').textContent = tInicio(conMods ? 'pestanaMods' : 'pestanaContenido')
+    seccionInstancia.querySelector('.pestana[data-pestana="mods"]').toggleAttribute('soloPacks', !conMods)
 
     // Carpetas
     const carpetas = conMods
         ? ['mods', 'saves', 'resourcepacks', 'shaderpacks', 'screenshots', 'logs', 'config']
         : ['saves', 'resourcepacks', 'shaderpacks', 'screenshots', 'logs']
     pintarCarpetas(document.getElementById('instanciaCarpetas'), Instancias.carpeta(id), carpetas)
+    pintarMundos(document.getElementById('instanciaMundos'), Instancias.carpeta(id), id)
 
     // Rendimiento: RAM, Java y argumentos propios (se guardan con el id de la instancia).
     ConfigManager.ensureJavaConfig(id, { suggestedMajor: 17 }, ConfigManager.getRamPorDefecto() != null ? { recommended: ConfigManager.getRamPorDefecto() } : null)
-    const total = require('os').totalmem() / GB
-    const rango = document.getElementById('instanciaRam')
-    rango.max = Math.max(2, Math.floor(total - 1))
-    rango.value = ramAGb(ConfigManager.getMaxRAM(id))
-    document.getElementById('instanciaRamValor').textContent = `${rango.value} GB`
-    document.getElementById('instanciaRamTotal').textContent = tInicio('instMemoriaTotal', { total: total.toFixed(1) })
-    document.getElementById('instanciaJava').textContent = ConfigManager.getJavaExecutable(id) ?? tInicio('instJavaNinguno')
-    document.getElementById('instanciaJvm').value = ConfigManager.getJVMOptions(id).join(' ')
-    document.getElementById('jvmGuardado').hidden = true
+    pintarRendimiento('instancia', id)
 
     elegirPestana('instancia', pestana)
-    if(pestana === 'mods'){
+    if(pestana === 'mods' && conMods){
         cargarModsInstancia()
     }
     irA('instancia')
@@ -1317,49 +1595,9 @@ const modsExtraServidor = listaModsEditable({
     textoVacio: tInicio('modsExtraVacio')
 })
 
-// Rendimiento
-document.getElementById('instanciaRam').addEventListener('input', e => {
-    document.getElementById('instanciaRamValor').textContent = `${e.target.value} GB`
-})
-document.getElementById('instanciaRam').addEventListener('change', e => {
-    const valor = gbATexto(parseFloat(e.target.value))
-    ConfigManager.setMaxRAM(instanciaAbierta, valor)
-    ConfigManager.setMinRAM(instanciaAbierta, valor)
-    ConfigManager.save()
-})
-seccionInstancia.querySelector('[data-accion="java"]').addEventListener('click', async () => {
-    const res = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
-        title: tInicio('instElegirJava'),
-        properties: ['openFile'],
-        filters: process.platform === 'win32' ? [{ name: 'Java', extensions: ['exe'] }] : []
-    })
-    if(!res.canceled && res.filePaths.length > 0){
-        ConfigManager.setJavaExecutable(instanciaAbierta, res.filePaths[0])
-        ConfigManager.save()
-        document.getElementById('instanciaJava').textContent = res.filePaths[0]
-    }
-})
-seccionInstancia.querySelector('[data-accion="javaAuto"]').addEventListener('click', () => {
-    // Sin Java elegido, al jugar se busca o se baja el que pida esa versión.
-    ConfigManager.setJavaExecutable(instanciaAbierta, null)
-    ConfigManager.save()
-    document.getElementById('instanciaJava').textContent = tInicio('instJavaNinguno')
-})
-seccionInstancia.querySelector('[data-accion="jvmGuardar"]').addEventListener('click', () => {
-    const args = document.getElementById('instanciaJvm').value.split(/\s+/).filter(Boolean)
-    ConfigManager.setJVMOptions(instanciaAbierta, args)
-    ConfigManager.save()
-    document.getElementById('jvmGuardado').hidden = false
-})
-seccionInstancia.querySelector('[data-accion="jvmDefecto"]').addEventListener('click', () => {
-    ConfigManager.setJVMOptions(instanciaAbierta, [...JVM_DEFECTO])
-    ConfigManager.save()
-    document.getElementById('instanciaJvm').value = JVM_DEFECTO.join(' ')
-    document.getElementById('jvmGuardado').hidden = false
-})
-document.getElementById('instanciaJvm').addEventListener('input', () => {
-    document.getElementById('jvmGuardado').hidden = true
-})
+// Rendimiento (instancias y servidores): ver montarRendimiento.
+montarRendimiento('instancia', () => instanciaAbierta)
+montarRendimiento('servidor', () => servidorVista)
 
 // Duplicar y borrar
 seccionInstancia.querySelector('[data-accion="duplicar"]').addEventListener('click', async e => {
@@ -1667,6 +1905,7 @@ async function refrescarTodo(){
     } catch(err) {
         loggerInicio.warn('No se pudo actualizar.', err)
         ponerTexto(t('sinConexion'))
+        avisoConexion('sinInternet', true)
     } finally {
         for(const b of botones){
             b.removeAttribute('cargando')
@@ -1691,14 +1930,471 @@ document.addEventListener('keydown', e => {
     }
 })
 
-// Estados y noticias se refrescan solos (en pausa con la ventana minimizada).
+// Estados y noticias se refrescan solos. Con la ventana minimizada, solo si los
+// avisos están prendidos (y los estados más espaciado: cada 3 minutos).
+let vueltasPing = 0
 setInterval(() => {
-    if(!document.hidden && distroInicio != null){
+    vueltasPing++
+    const minimizada = document.hidden
+    if(distroInicio != null && (!minimizada || (ConfigManager.getAvisos() && vueltasPing % 3 === 0))){
         pingTodos()
     }
 }, 60000)
 setInterval(() => {
-    if(!document.hidden){
+    if(!document.hidden || ConfigManager.getAvisos()){
         cargarNoticias()
     }
 }, 15 * 60000)
+
+/**
+ * Aviso de Windows si están prendidos y el launcher no está a la vista.
+ * Al hacer clic, el launcher vuelve al frente y hace `alClic`.
+ */
+function notificar(titulo, texto, alClic){
+    if(!ConfigManager.getAvisos() || (document.hasFocus() && !document.hidden)){
+        return
+    }
+    try {
+        const aviso = new Notification(titulo, { body: texto, icon: 'assets/images/potato/icono-64.png', silent: false })
+        aviso.onclick = () => {
+            const ventana = remote.getCurrentWindow()
+            if(ventana.isMinimized()){
+                ventana.restore()
+            }
+            ventana.show()
+            ventana.focus()
+            alClic?.()
+        }
+    } catch(err) {
+        loggerInicio.warn('No se pudo mostrar el aviso de Windows.', err)
+    }
+}
+
+/* ---------- Aviso de conexión (modo sin conexión) ---------- */
+
+/** Avisos activos: 'sesion' (no se pudo renovar la sesión) y 'sinInternet'. */
+const avisosConexion = new Set()
+/** Los que el jugador cerró (vuelven si cambia el estado). */
+const avisosCerrados = new Set()
+
+function pintarAvisoConexion(){
+    const caja = document.getElementById('avisoConexion')
+    const clave = ['sesion', 'sinInternet'].find(k => avisosConexion.has(k) && !avisosCerrados.has(k))
+    caja.hidden = clave == null
+    if(clave != null){
+        document.getElementById('avisoConexionTexto').textContent = Lang.queryJS('inicio.conexion.' + clave)
+    }
+}
+
+/**
+ * Prende o apaga un aviso de conexión. Lo llama uibinder.js (sesión) y la
+ * lista de servidores (sin internet).
+ */
+function avisoConexion(clave, activo){
+    if(activo === avisosConexion.has(clave)){
+        return
+    }
+    if(activo){
+        avisosConexion.add(clave)
+    } else {
+        avisosConexion.delete(clave)
+    }
+    avisosCerrados.delete(clave)
+    pintarAvisoConexion()
+}
+
+document.getElementById('avisoConexionCerrar').addEventListener('click', () => {
+    for(const k of avisosConexion){
+        avisosCerrados.add(k)
+    }
+    pintarAvisoConexion()
+})
+
+document.getElementById('avisoConexionReintentar').addEventListener('click', async () => {
+    await refrescarTodo()
+    if(avisosConexion.has('sesion') && typeof validateSelectedAccount === 'function'){
+        await validateSelectedAccount()
+    }
+})
+
+// Windows avisa cuando se corta o vuelve internet.
+window.addEventListener('offline', () => avisoConexion('sinInternet', true))
+window.addEventListener('online', () => {
+    refrescarTodo()
+    if(avisosConexion.has('sesion') && typeof validateSelectedAccount === 'function'){
+        validateSelectedAccount()
+    }
+})
+
+/* ---------- Rendimiento: RAM, Java y argumentos (instancias y servidores) ---------- */
+
+function raizRendimiento(grupo){
+    return document.querySelector(`[data-rendimiento="${grupo}"]`)
+}
+
+/**
+ * Java elegido en palabras: "Java 21 (incluido)" o "Java 21 · Corretto". La ruta
+ * completa queda en el texto al pasar el mouse.
+ */
+function textoJava(ruta){
+    if(!ruta){
+        return tInicio('instJavaNinguno')
+    }
+    const version = ruta.match(/(?:jdk|jre|java|temurin|corretto|zulu)[-_ ]?(?:1\.)?(\d{1,2})(?=[^\d]|$)/i)?.[1]
+        ?? ruta.match(/[\\/](\d{1,2})(?:\.\d+)+[^\\/]*[\\/]bin/i)?.[1]
+    const incluido = pathInicio.resolve(ruta).toLowerCase().startsWith(pathInicio.resolve(ConfigManager.getDataDirectory()).toLowerCase())
+    const marca = /corretto/i.test(ruta) ? 'Amazon Corretto' : /temurin|adoptium/i.test(ruta) ? 'Eclipse Temurin' : /zulu/i.test(ruta) ? 'Zulu' : /graalvm/i.test(ruta) ? 'GraalVM' : null
+    const nombre = version ? `Java ${version}` : 'Java'
+    if(incluido){
+        return tInicio('javaIncluido', { java: nombre })
+    }
+    return marca ? `${nombre} · ${marca}` : `${nombre} · ${pathInicio.basename(pathInicio.dirname(pathInicio.dirname(ruta)))}`
+}
+
+/** RAM recomendada por el admin para un servidor (en GB), si la puso. */
+function ramRecomendadaServidor(id){
+    const mb = distroInicio?.getServerById(id)?.rawServer.javaOptions?.ram?.recommended
+    return mb ? Math.round(mb / 1024 * 2) / 2 : null
+}
+
+function pintarRendimiento(grupo, id){
+    const raiz = raizRendimiento(grupo)
+    if(raiz == null || id == null){
+        return
+    }
+    const q = rol => raiz.querySelector(`[data-rol="${rol}"]`)
+    const total = require('os').totalmem() / GB
+    const rango = q('ram')
+    rango.max = Math.max(2, Math.floor(total - 1))
+    rango.value = ramAGb(ConfigManager.getMaxRAM(id))
+    q('ramValor').textContent = `${rango.value} GB`
+    q('ramTotal').textContent = tInicio('instMemoriaTotal', { total: total.toFixed(1) })
+    const recomendada = grupo === 'servidor' ? ramRecomendadaServidor(id) : null
+    q('ramRecomendada').hidden = recomendada == null
+    if(recomendada != null){
+        q('ramRecomendada').textContent = tInicio('ramRecomendada', { gb: recomendada })
+    }
+    const java = ConfigManager.getJavaExecutable(id)
+    q('java').textContent = textoJava(java)
+    q('java').title = java ?? ''
+    q('jvm').value = ConfigManager.getJVMOptions(id).join(' ')
+    q('jvmGuardado').hidden = true
+}
+
+/**
+ * Conecta los controles de una pestaña Rendimiento. Todo se guarda con el id
+ * que devuelve idActual (la instancia o el servidor abierto).
+ */
+function montarRendimiento(grupo, idActual){
+    const raiz = raizRendimiento(grupo)
+    if(raiz == null){
+        return
+    }
+    const q = rol => raiz.querySelector(`[data-rol="${rol}"]`)
+    q('ram').addEventListener('input', e => {
+        q('ramValor').textContent = `${e.target.value} GB`
+    })
+    q('ram').addEventListener('change', e => {
+        const valor = gbATexto(parseFloat(e.target.value))
+        ConfigManager.setMaxRAM(idActual(), valor)
+        ConfigManager.setMinRAM(idActual(), valor)
+        ConfigManager.save()
+    })
+    raiz.querySelector('[data-accion="java"]').addEventListener('click', async () => {
+        const res = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+            title: tInicio('instElegirJava'),
+            properties: ['openFile'],
+            filters: process.platform === 'win32' ? [{ name: 'Java', extensions: ['exe'] }] : []
+        })
+        if(!res.canceled && res.filePaths.length > 0){
+            ConfigManager.setJavaExecutable(idActual(), res.filePaths[0])
+            ConfigManager.save()
+            pintarRendimiento(grupo, idActual())
+        }
+    })
+    raiz.querySelector('[data-accion="javaAuto"]').addEventListener('click', () => {
+        // Sin Java elegido, al jugar se busca o se baja el que pida esa versión.
+        ConfigManager.setJavaExecutable(idActual(), null)
+        ConfigManager.save()
+        pintarRendimiento(grupo, idActual())
+    })
+    raiz.querySelector('[data-accion="jvmGuardar"]').addEventListener('click', () => {
+        const args = q('jvm').value.split(/\s+/).filter(Boolean)
+        ConfigManager.setJVMOptions(idActual(), args)
+        ConfigManager.save()
+        q('jvmGuardado').hidden = false
+    })
+    raiz.querySelector('[data-accion="jvmDefecto"]').addEventListener('click', () => {
+        ConfigManager.setJVMOptions(idActual(), [...JVM_DEFECTO])
+        ConfigManager.save()
+        q('jvm').value = JVM_DEFECTO.join(' ')
+        q('jvmGuardado').hidden = false
+    })
+    q('jvm').addEventListener('input', () => {
+        q('jvmGuardado').hidden = true
+    })
+}
+
+/* ---------- Cambiar de cuenta desde la barra lateral ---------- */
+
+const menuCuentas = document.getElementById('menuCuentas')
+const botonCuentas = document.getElementById('cuentaCambiar')
+
+function cerrarMenuCuentas(){
+    menuCuentas.hidden = true
+    botonCuentas.setAttribute('aria-expanded', 'false')
+}
+
+function abrirMenuCuentas(){
+    const actual = ConfigManager.getSelectedAccount()?.uuid
+    const cuentas = Object.values(ConfigManager.getAuthAccounts())
+    menuCuentas.replaceChildren()
+    for(const c of cuentas){
+        const item = el('button', 'itemMenu')
+        item.type = 'button'
+        item.setAttribute('role', 'menuitemradio')
+        item.setAttribute('aria-checked', String(c.uuid === actual))
+        const cara = el('img')
+        cara.alt = ''
+        cara.src = `https://mc-heads.net/avatar/${c.uuid}/32`
+        item.append(cara, el('span', null, c.displayName))
+        if(c.uuid === actual){
+            item.append(el('span', 'itemMenuMarca', '✓'))
+        }
+        item.addEventListener('click', () => {
+            cerrarMenuCuentas()
+            if(c.uuid !== actual){
+                setSelectedAccount(c.uuid)
+            }
+        })
+        menuCuentas.append(item)
+    }
+    menuCuentas.append(el('div', 'separadorMenu'))
+    const agregar = el('button', 'itemMenu', tInicio('agregarCuenta'))
+    agregar.type = 'button'
+    agregar.setAttribute('role', 'menuitem')
+    agregar.addEventListener('click', async () => {
+        cerrarMenuCuentas()
+        await abrirAjustesEn('settingsTabAccount')
+        document.getElementById('settingsAddMicrosoftAccount').click()
+    })
+    const administrar = el('button', 'itemMenu', tInicio('administrarCuentas'))
+    administrar.type = 'button'
+    administrar.setAttribute('role', 'menuitem')
+    administrar.addEventListener('click', () => {
+        cerrarMenuCuentas()
+        abrirAjustesEn('settingsTabAccount')
+    })
+    menuCuentas.append(agregar, administrar)
+    menuCuentas.hidden = false
+    botonCuentas.setAttribute('aria-expanded', 'true')
+    menuCuentas.querySelector('.itemMenu')?.focus()
+}
+
+botonCuentas.addEventListener('click', e => {
+    e.stopPropagation()
+    if(menuCuentas.hidden){
+        abrirMenuCuentas()
+    } else {
+        cerrarMenuCuentas()
+    }
+})
+document.addEventListener('click', e => {
+    if(!menuCuentas.hidden && !menuCuentas.contains(e.target)){
+        cerrarMenuCuentas()
+    }
+})
+menuCuentas.addEventListener('keydown', e => {
+    const items = [...menuCuentas.querySelectorAll('.itemMenu')]
+    const i = items.indexOf(document.activeElement)
+    if(e.key === 'Escape'){
+        cerrarMenuCuentas()
+        botonCuentas.focus()
+    } else if(e.key === 'ArrowDown'){
+        e.preventDefault()
+        items[(i + 1) % items.length]?.focus()
+    } else if(e.key === 'ArrowUp'){
+        e.preventDefault()
+        items[(i - 1 + items.length) % items.length]?.focus()
+    }
+})
+
+/* ---------- Mundos y capturas (pestaña Carpetas) ---------- */
+
+/** Respaldos fuera de la instancia: si se borra la instancia, los respaldos quedan. */
+function carpetaRespaldos(id){
+    return pathInicio.join(ConfigManager.getDataDirectory(), 'respaldos', id)
+}
+
+function tamanoLegible(bytes){
+    if(bytes >= 1024 ** 3){
+        return (bytes / 1024 ** 3).toFixed(1) + ' GB'
+    }
+    if(bytes >= 1024 ** 2){
+        return Math.round(bytes / 1024 ** 2) + ' MB'
+    }
+    return Math.max(1, Math.round(bytes / 1024)) + ' KB'
+}
+
+/** "Mi mundo 2026-12-25 18-30.zip", o con (2), (3)... si ya existe: nunca se pisa uno. */
+async function nombreRespaldoLibre(carpeta, mundo){
+    const d = new Date()
+    const dos = n => String(n).padStart(2, '0')
+    const base = `${mundo} ${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}-${dos(d.getMinutes())}`
+    let nombre = base + '.zip'
+    for(let i = 2; await fsInicio.pathExists(pathInicio.join(carpeta, nombre)); i++){
+        nombre = `${base} (${i}).zip`
+    }
+    return pathInicio.join(carpeta, nombre)
+}
+
+function comprimirMundo(origen, destino){
+    return new Promise((resolve, reject) => {
+        const hijo = require('child_process').fork(pathInicio.join(__dirname, 'assets', 'js', 'respaldoworker.js'), [], { stdio: 'pipe' })
+        let listo = false
+        hijo.on('message', m => {
+            listo = true
+            hijo.disconnect()
+            if(m.tipo === 'listo'){
+                resolve(m.bytes)
+            } else {
+                reject(new Error(m.mensaje))
+            }
+        })
+        hijo.on('exit', code => {
+            if(!listo){
+                reject(new Error(`El respaldo terminó con código ${code}.`))
+            }
+        })
+        hijo.send({ origen, destino })
+    })
+}
+
+async function respaldarMundo(boton, carpetaJuego, id, mundo, estado){
+    // Con el juego abierto el mundo cambia mientras se copia: se avisa, no se bloquea.
+    if(juegoAbiertoEnCarpeta(carpetaJuego)){
+        const seguir = await preguntarAntesDeJugar(tInicio('mundos.abiertoTitulo'), tInicio('mundos.abiertoTexto'), tInicio('mundos.respaldarIgual'))
+        if(!seguir){
+            return
+        }
+    }
+    boton.disabled = true
+    estado.textContent = tInicio('mundos.respaldando')
+    estado.className = 'mundoEstado'
+    try {
+        const destino = await nombreRespaldoLibre(carpetaRespaldos(id), mundo)
+        const bytes = await comprimirMundo(pathInicio.join(carpetaJuego, 'saves', mundo), destino)
+        estado.textContent = tInicio('mundos.respaldado', { tam: tamanoLegible(bytes) })
+        estado.classList.add('ok')
+    } catch(err) {
+        loggerInicio.error('No se pudo respaldar el mundo.', err)
+        estado.textContent = tInicio('mundos.errorRespaldo')
+        estado.classList.add('error')
+    } finally {
+        boton.disabled = false
+    }
+}
+
+/** Lee los mundos (carpetas de saves con level.dat), los más jugados recién primero. */
+async function leerMundos(carpetaJuego){
+    const saves = pathInicio.join(carpetaJuego, 'saves')
+    let nombres = []
+    try {
+        nombres = await fsInicio.readdir(saves)
+    } catch(_err) {
+        return []
+    }
+    const mundos = []
+    for(const n of nombres){
+        try {
+            const st = await fsInicio.stat(pathInicio.join(saves, n, 'level.dat'))
+            mundos.push({ nombre: n, cambio: st.mtimeMs })
+        } catch(_err) {
+            // No es un mundo.
+        }
+    }
+    return mundos.sort((a, b) => b.cambio - a.cambio)
+}
+
+async function leerCapturas(carpetaJuego, max){
+    const carpeta = pathInicio.join(carpetaJuego, 'screenshots')
+    try {
+        const archivos = (await fsInicio.readdir(carpeta)).filter(f => /\.png$/i.test(f))
+        const conFecha = await Promise.all(archivos.map(async f => ({ ruta: pathInicio.join(carpeta, f), t: (await fsInicio.stat(pathInicio.join(carpeta, f))).mtimeMs })))
+        return { total: archivos.length, ultimas: conFecha.sort((a, b) => b.t - a.t).slice(0, max) }
+    } catch(_err) {
+        return { total: 0, ultimas: [] }
+    }
+}
+
+let pedidoMundos = 0
+async function pintarMundos(contenedor, carpetaJuego, id){
+    const pedido = ++pedidoMundos
+    const [mundos, capturas] = await Promise.all([leerMundos(carpetaJuego), leerCapturas(carpetaJuego, 8)])
+    if(pedido !== pedidoMundos){
+        return
+    }
+    contenedor.replaceChildren()
+
+    const bloque = el('section', 'panel bloqueMundos')
+    const cabeza = el('div', 'bloqueMundosCabeza')
+    cabeza.append(el('h3', 'tituloPixel', tInicio('mundos.titulo')))
+    const verRespaldos = el('button', 'botonSecundario', tInicio('mundos.verRespaldos'))
+    verRespaldos.type = 'button'
+    verRespaldos.addEventListener('click', async () => {
+        await fsInicio.ensureDir(carpetaRespaldos(id))
+        shell.openPath(carpetaRespaldos(id))
+    })
+    cabeza.append(verRespaldos)
+    bloque.append(cabeza, el('p', 'textoSuave', tInicio('mundos.nota')))
+    if(mundos.length === 0){
+        bloque.append(el('p', 'textoSuave', tInicio('mundos.sinMundos')))
+    }
+    for(const m of mundos){
+        const fila = el('div', 'filaMundo')
+        const textos = el('div', 'mundoTextos')
+        textos.append(el('span', 'mundoNombre', m.nombre), el('span', 'textoSuave', tInicio('mundos.jugado', { fecha: new Date(m.cambio).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) })))
+        const estado = el('span', 'mundoEstado')
+        const abrir = el('button', 'botonSecundario', tInicio('mundos.abrir'))
+        abrir.type = 'button'
+        abrir.addEventListener('click', () => shell.openPath(pathInicio.join(carpetaJuego, 'saves', m.nombre)))
+        const respaldar = el('button', 'botonPrincipal', tInicio('mundos.respaldar'))
+        respaldar.type = 'button'
+        respaldar.addEventListener('click', () => respaldarMundo(respaldar, carpetaJuego, id, m.nombre, estado))
+        fila.append(textos, estado, abrir, respaldar)
+        bloque.append(fila)
+    }
+    contenedor.append(bloque)
+
+    if(capturas.total > 0){
+        const bloqueCap = el('section', 'panel bloqueMundos')
+        const cabezaCap = el('div', 'bloqueMundosCabeza')
+        cabezaCap.append(el('h3', 'tituloPixel', tInicio('mundos.capturas', { n: capturas.total })))
+        const verTodas = el('button', 'botonSecundario', tInicio('mundos.verCapturas'))
+        verTodas.type = 'button'
+        verTodas.addEventListener('click', () => shell.openPath(pathInicio.join(carpetaJuego, 'screenshots')))
+        cabezaCap.append(verTodas)
+        const grilla = el('div', 'grillaCapturas')
+        for(const c of capturas.ultimas){
+            const b = el('button', 'captura')
+            b.type = 'button'
+            b.title = pathInicio.basename(c.ruta)
+            const img = el('img')
+            img.alt = pathInicio.basename(c.ruta)
+            img.loading = 'lazy'
+            img.src = require('url').pathToFileURL(c.ruta).href
+            b.append(img)
+            b.addEventListener('click', () => shell.openPath(c.ruta))
+            grilla.append(b)
+        }
+        bloqueCap.append(cabezaCap, grilla)
+        contenedor.append(bloqueCap)
+    }
+}
+
+/* ---------- Verificar archivos (pestaña Carpetas) ---------- */
+
+document.querySelector('.pestana[data-grupo="servidor"][data-pestana="carpetas"] [data-accion="verificar"]')
+    .addEventListener('click', () => verificarArchivos('servidor', idVista()))
+document.querySelector('.pestana[data-grupo="instancia"][data-pestana="carpetas"] [data-accion="verificar"]')
+    .addEventListener('click', () => verificarArchivos('instancia', instanciaAbierta))

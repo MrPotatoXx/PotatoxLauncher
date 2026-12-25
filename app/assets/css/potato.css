@@ -1978,7 +1978,7 @@ body[lanzando] .lanzamientoMascota {
 .modalAcciones {
     align-items: center;
 }
-#instanciaJvm {
+.panelesInstancia textarea[data-rol="jvm"] {
     width: 100%;
     box-sizing: border-box;
     padding: 10px 12px;
@@ -1991,7 +1991,7 @@ body[lanzando] .lanzamientoMascota {
     resize: vertical;
     -webkit-user-select: text;
 }
-#instanciaJvm:focus {
+.panelesInstancia textarea[data-rol="jvm"]:focus {
     outline: none;
     border-color: var(--pasto);
 }
@@ -2282,11 +2282,14 @@ body[lanzando] .lanzamientoMascota {
     stroke-linecap: round;
 }
 
-/* Los mods del servidor pueden ser muchos: van en su propia caja con scroll. */
-#servidorMods {
-    max-height: 340px;
-    overflow-y: auto;
-    padding-right: 4px;
+/* Los mods del servidor van en la página (sin caja con scroll propio) y con buscador. */
+.buscarMods {
+    margin: 4px 0 10px;
+    max-width: 360px;
+}
+.buscarMods[hidden],
+#servidorMods .filaMod[hidden] {
+    display: none;
 }
 
 /* El JUGAR de la vista de servidor tiene id (#launch_button) y Helios le pone reglas
@@ -3525,4 +3528,591 @@ a.botonPrincipal {
 }
 .noticiaLector .noticiaImagenCompleta[hidden] {
     display: none;
+}
+
+/* JUGAR de un servidor apagado o cerrado: secundario (igual se puede, con aviso). */
+.botonJugar[servidorFuera],
+#seccionServidor #launch_button[servidorFuera] {
+    background: rgba(255, 255, 255, 0.1);
+    color: #EEF1E8;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* Aviso de conexión: fijo arriba del contenido, no tapa nada importante. */
+.avisoConexion {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 10px 16px 10px 20px;
+    background: #4A3F1E;
+    border-bottom: 1px solid #7A6526;
+    color: #F6E7B0;
+    font-size: 13px;
+}
+.avisoConexion[hidden] { display: none; }
+.avisoConexion svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.avisoConexion span { flex: 1; }
+.avisoConexion .botonTexto {
+    background: none;
+    border: 1px solid rgba(246, 231, 176, 0.4);
+    border-radius: 6px;
+    padding: 4px 10px;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+}
+.avisoConexion .botonTexto:hover { border-color: #F6E7B0; }
+.avisoConexionCerrar {
+    background: none;
+    border: 0;
+    color: inherit;
+    font-size: 20px;
+    line-height: 1;
+    padding: 0 4px;
+    opacity: 0.8;
+}
+.avisoConexionCerrar:hover { opacity: 1; }
+
+/* Aviso de error al iniciar: causa probable y detalle técnico corto. */
+#overlayDesc .falloCausa {
+    margin: 12px 0 0;
+    color: #F6E7B0;
+    font-weight: 600;
+}
+#overlayDesc .falloDetalle {
+    display: block;
+    margin-top: 10px;
+    padding: 8px 10px;
+    max-height: 90px;
+    overflow: auto;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.3);
+    color: #C2C8B9;
+    font: 12px/1.4 'Cascadia Mono', Consolas, monospace;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+}
+#overlayReporte {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+#overlayReporteEstado {
+    flex-basis: 100%;
+    text-align: center;
+}
+#overlayVerLog {
+    min-height: 34px;
+    padding: 6px 16px;
+    border-radius: var(--radio-chico);
+    font-family: var(--fuente);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+/* Ficha de modpack: Instalar fijo abajo (en ventanas bajas no se esconde). */
+.fichaPie {
+    position: sticky;
+    bottom: -16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: auto -16px -16px;
+    padding: 12px 16px 16px;
+    background: var(--piedra-oscura);
+    box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.45);
+}
+
+/* Guardar/Descartar siempre a la vista: fijo abajo mientras se baja por la lista. */
+.ajPie {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin-top: 4px;
+    padding: 12px 16px;
+    border-radius: var(--radio-chico) var(--radio-chico) 0 0;
+    background: var(--piedra-oscura);
+    box-shadow: 0 -10px 16px -10px rgba(0, 0, 0, 0.5);
+}
+.ajPie.conCambios {
+    box-shadow: 0 -10px 16px -10px rgba(0, 0, 0, 0.5), inset 3px 0 0 var(--pasto);
+}
+.ajPie.conCambios .ajPendientes {
+    color: #F6E7B0;
+    font-weight: 600;
+}
+
+/* El visor de logs se puede abrir desde un aviso de error: va por encima. */
+#modalLog {
+    z-index: 600;
+}
+
+.javaElegido {
+    margin: 0 0 4px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/*******************************************************************************
+ * Ajustes con el estilo del launcher: barra lateral como la de Inicio, filas en
+ * tarjetas, interruptores y botones iguales al resto.
+ ******************************************************************************/
+
+#settingsContainerLeft {
+    flex: 0 0 224px;
+    width: 224px;
+    padding: 18px 12px 14px;
+    background: var(--piedra-oscura);
+}
+#settingsContainerRight {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+}
+#settingsNavHeader {
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+#settingsNavHeaderText {
+    padding: 0 12px;
+    font-size: 22px;
+}
+#settingsNavItemsContainer {
+    height: auto;
+    flex: 1;
+    justify-content: stretch;
+}
+#settingsNavItemsContent {
+    width: 100%;
+    gap: 2px;
+}
+.settingsNavItem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--radio-chico);
+    color: var(--texto-suave);
+    font-size: 14px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.settingsNavItem svg,
+.ajustesVolver svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.settingsNavItem:hover,
+.settingsNavItem:focus-visible {
+    background: var(--piedra);
+    color: var(--hueso);
+    text-shadow: none;
+}
+.settingsNavItem[selected] {
+    background: var(--piedra-clara);
+    color: var(--hueso);
+    font-weight: 600;
+}
+.settingsNavItem[selected] svg {
+    color: var(--pasto-claro);
+}
+.settingsNavSpacer {
+    height: 14px;
+}
+#settingsNavDone.ajustesVolver {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--piedra-borde);
+    border-radius: var(--radio-chico);
+    background: var(--piedra);
+    color: var(--hueso);
+    font-family: var(--fuente);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+}
+#settingsNavDone.ajustesVolver:hover,
+#settingsNavDone.ajustesVolver:focus-visible {
+    background: var(--piedra-hover);
+    color: var(--hueso);
+    filter: none;
+    text-shadow: none;
+}
+
+/* Contenido */
+.settingsTabHeader {
+    margin-bottom: 18px !important;
+}
+.settingsTabHeaderText {
+    font-size: 24px;
+}
+.settingsFieldContainer {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+    padding: 16px 18px;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--piedra-oscura);
+    gap: 18px;
+}
+.settingsFieldTitle {
+    color: var(--hueso);
+    font-family: var(--fuente);
+    font-size: 14px;
+    font-weight: 600;
+}
+.settingsFieldDesc {
+    margin-top: 3px;
+    color: var(--texto-suave);
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+/* Interruptores de Helios con el aspecto de los del launcher. */
+.toggleSwitch {
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+}
+.toggleSwitchSlider {
+    border: 0;
+    border-radius: 999px;
+    background: var(--piedra-borde);
+    transition: background-color 0.15s ease;
+}
+.toggleSwitchSlider:before {
+    width: 16px;
+    height: 16px;
+    left: 3px;
+    bottom: 3px;
+    border-radius: 4px;
+    background: var(--hueso);
+    box-shadow: none;
+    transition: transform 0.15s ease;
+}
+.toggleSwitch input:checked + .toggleSwitchSlider {
+    background: var(--pasto);
+}
+.toggleSwitch input:checked + .toggleSwitchSlider:before {
+    transform: translateX(16px);
+}
+
+/* Rendimiento dentro de la vista de servidor (el fondo ahí es más claro). */
+#seccionServidor .panelesInstancia .panel {
+    background: var(--piedra);
+}
+#settingsGameResolutionContainer {
+    width: 100%;
+    box-sizing: border-box;
+    gap: 10px;
+    margin-bottom: 8px;
+    padding: 16px 18px;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--piedra-oscura);
+}
+
+/* Ventanas bajas (980×600 o con escalado de Windows): el banner del servidor
+   no se come la pantalla y la bienvenida no se corta arriba. */
+@media (max-height: 700px) {
+    .servidorHeroe {
+        min-height: 230px;
+    }
+    #welcomeContent {
+        top: 0;
+    }
+    .seccion {
+        padding-top: 20px;
+    }
+}
+@media (max-height: 560px) {
+    .servidorHeroe {
+        min-height: 180px;
+    }
+}
+
+/* Instancia vanilla: solo el buscador de resource packs y shaders. */
+.pestana[soloPacks] .tituloInstalados,
+.pestana[soloPacks] .barraMods,
+.pestana[soloPacks] .zonaSoltar,
+.pestana[soloPacks] #instanciaMods {
+    display: none;
+}
+
+/* Cancelar la descarga en curso (y tiempo restante). */
+#launch_cancelar {
+    align-self: flex-start;
+    width: 28px;
+    height: 28px;
+    margin: -4px -8px 0 0;
+}
+#launch_cancelar svg {
+    width: 16px;
+    height: 16px;
+}
+body[sinCancelar] #launch_cancelar {
+    display: none;
+}
+#launch_eta {
+    font-size: 12px;
+}
+#launch_eta[hidden] {
+    display: none;
+}
+
+/* Tarjeta de cuenta con botón para cambiar de cuenta. */
+.cuentaFila {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.cuentaFila #cuentaTarjeta {
+    flex: 1;
+    min-width: 0;
+}
+.cuentaFila #cuentaCambiar {
+    width: 32px;
+    height: 56px;
+}
+.cuentaFila #cuentaCambiar:hover,
+.cuentaFila #cuentaCambiar[aria-expanded="true"] {
+    background: var(--piedra-clara);
+    color: var(--hueso);
+}
+.menuFlotante {
+    position: absolute;
+    z-index: 70;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--piedra-borde);
+    border-radius: var(--radio);
+    background: var(--piedra-oscura);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.menuFlotante[hidden] {
+    display: none;
+}
+.itemMenu {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--radio-chico);
+    background: transparent;
+    color: var(--hueso);
+    font-size: 13px;
+    text-align: left;
+}
+.itemMenu img {
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    image-rendering: pixelated;
+}
+.itemMenu span:first-of-type {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.itemMenu:hover,
+.itemMenu:focus-visible {
+    background: var(--piedra);
+    outline: none;
+}
+.itemMenuMarca {
+    color: var(--pasto-claro);
+    font-weight: 700;
+}
+.separadorMenu {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--piedra-borde);
+}
+
+/* Mis instancias: buscar, ordenar, tiempo jugado y menú del clic derecho. */
+.barraInstancias {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+.barraInstancias[hidden] {
+    display: none;
+}
+.barraInstancias .campoBusqueda {
+    flex: 1;
+}
+.instUso {
+    font-size: 11px;
+    color: var(--texto-suave);
+    opacity: 0.85;
+}
+.menuContextual {
+    position: fixed;
+    right: auto;
+    bottom: auto;
+    min-width: 180px;
+}
+.itemPeligro {
+    color: #f0897b;
+}
+.cuentaFila .cuentaTextos > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cuentaFila .cuentaTextos {
+    min-width: 0;
+}
+
+/* Mundos con respaldo y capturas (pestaña Carpetas). */
+.bloqueMundos {
+    margin-top: 18px;
+}
+.bloqueMundosCabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+.bloqueMundosCabeza h3 {
+    margin: 0;
+}
+.filaMundo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--piedra-borde);
+}
+.mundoTextos {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.mundoNombre {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mundoEstado {
+    font-size: 12px;
+    color: var(--texto-suave);
+}
+.mundoEstado.ok {
+    color: var(--pasto-claro);
+}
+.mundoEstado.error {
+    color: #f0897b;
+}
+.grillaCapturas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+}
+.captura {
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radio-chico);
+    background: var(--piedra-oscura);
+    aspect-ratio: 16 / 9;
+}
+.captura img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s ease;
+}
+.captura:hover img {
+    transform: scale(1.04);
+}
+
+.barraVerificar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 16px;
+}
+.barraVerificar .textoSuave {
+    font-size: 12px;
+}
+.bloqueMundosCabeza > .botonSecundario {
+    margin-left: auto;
+}
+
+/* Teclado: el foco siempre se ve (varias reglas viejas de Helios lo apagaban).
+   Solo con teclado (:focus-visible), no al hacer clic. */
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
+.toggleSwitch input:focus-visible + .toggleSwitchSlider {
+    outline: 2px solid var(--pasto-claro) !important;
+    outline-offset: 2px;
+}
+.itemMenu:focus-visible {
+    outline-offset: -2px;
+}
+.toggleSwitch input {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+.panel.bloqueMundos {
+    align-items: stretch;
+}
+#seccionServidor .panel.bloqueMundos {
+    background: var(--piedra-oscura);
 }

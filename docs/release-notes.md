@@ -1,10 +1,18 @@
 <!-- obligatoria: sí -->
-### Ajustes del juego, noticias y modpacks
+### Consola del juego, respaldos de mundos y un launcher más cómodo
 
-- **Ajustes del juego desde el launcher:** cada instancia y servidor tiene la pestaña "Ajustes del juego". Ahí puedes cambiar video (distancia, brillo, FOV, gráficos), sonido, controles y más sin abrir Minecraft. Para cambiar una tecla, haz clic en ella y aprieta la nueva. Las teclas de los mods salen con su nombre y las repetidas se marcan en amarillo.
-- **Perfil base:** guarda tus teclas y opciones favoritas en Ajustes → Minecraft. Cuando abras por primera vez una instancia o un servidor, el launcher te ofrece usarlas.
-- **Noticias:** tienen su propio apartado en la barra lateral, con la noticia destacada arriba y un aviso de cuántas no has leído.
-- **Usar un modpack:** al crear una instancia puedes elegir "Usar un modpack", buscarlo en Modrinth y ver su ficha antes de instalarlo. También puedes soltar un archivo .mrpack en la ventana.
-- **Actualizar servidores:** si un servidor cambia de dirección o puerto, aprieta "Actualizar servidores" (o F5) y al darle Jugar entras con la dirección nueva, sin reiniciar el launcher.
-- **Enviar este error:** si algo falla al descargar o al abrir el juego, puedes mandarle el error al admin con un botón. No se envía tu cuenta ni tu contraseña.
-- **Arreglos:** los servidores sin mods, como Soulbound, vuelven a abrir. Si Java no se puede bajar de un sitio, el launcher lo intenta desde otro.
+- **Consola del juego:** actívala en Ajustes → Launcher. Al jugar se abre una ventana con los mensajes del juego en vivo: errores en rojo y avisos en amarillo. Puedes filtrar, buscar, copiar y mandarle el error al admin con un botón. Si el juego se cae, la ventana sigue abierta.
+- **Respaldar tus mundos:** en la pestaña Carpetas de cada instancia y servidor están tus mundos con un botón "Respaldar", que guarda una copia en .zip. Nunca reemplaza un respaldo anterior, y los respaldos quedan aunque borres la instancia. Ahí también ves tus últimas capturas.
+- **Verificar archivos:** si el juego no abre bien, en Carpetas aprieta "Verificar archivos". El launcher vuelve a bajar lo que esté dañado, sin tocar tus mundos ni tus ajustes.
+- **Cancelar descargas:** el panel de descarga tiene una X para cancelar y te dice cuánto falta.
+- **Al abrir el juego:** el launcher se minimiza y vuelve cuando cierras el juego. Puedes cambiarlo en Ajustes → Minecraft para que se cierre o se quede abierto.
+- **Varios juegos a la vez:** si ya tienes un juego abierto, el launcher te avisa, pero puedes abrir otro igual.
+- **Rendimiento de cada servidor:** cada servidor tiene su pestaña "Rendimiento" con la RAM (y la que recomienda el admin), el Java y sus opciones.
+- **Mods con su nombre:** la pestaña Mods de los servidores muestra el nombre y la versión de cada mod, tiene buscador y ahí mismo puedes apagar los mods opcionales.
+- **Cambiar de cuenta rápido:** usa el botón ⇄ al lado de tu cuenta, abajo a la izquierda.
+- **Mis instancias:** búscalas y ordénalas por nombre, versión o las más jugadas. Cada una muestra cuándo la jugaste y cuánto tiempo. Con clic derecho tienes Jugar, Abrir carpeta, Duplicar y Borrar.
+- **Instancias Vanilla:** ahora tienen la pestaña "Contenido" para buscar resource packs y shaders.
+- **Avisos de Windows:** te avisan cuando un servidor se abre, hay una noticia nueva o una actualización lista, aunque el launcher esté minimizado. Se apagan en Ajustes → Launcher.
+- **Sin internet:** si se corta la conexión, el launcher te lo dice con un aviso arriba y no te saca la cuenta. Los servidores cerrados se ven en gris, y al darle Jugar te pregunta antes.
+- **Ajustes renovados:** los Ajustes tienen el mismo estilo que el resto del launcher. Se manejan mejor con el teclado, y Esc cierra lo que esté abierto.
+- **Si algo falla al abrir el juego:** el aviso explica la causa probable (sin internet, disco lleno, antivirus, Java) y tiene un botón "Ver log".

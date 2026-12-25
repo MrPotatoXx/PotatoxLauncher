@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'">
+    <title>Consola del juego</title>
+    <link rel="stylesheet" href="./assets/css/consola.css">
+</head>
+<body>
+    <header class="barra">
+        <div class="titulo">
+            <span id="titulo" class="nombre"></span>
+            <span id="estado" class="estado esperando"></span>
+        </div>
+        <div class="filtros" role="group" id="filtros">
+            <button type="button" data-nivel="todo" aria-pressed="true"></button>
+            <button type="button" data-nivel="aviso" aria-pressed="false"></button>
+            <button type="button" data-nivel="error" aria-pressed="false"></button>
+        </div>
+        <input id="buscar" type="search" spellcheck="false" autocomplete="off">
+        <label class="casilla"><input id="verDebug" type="checkbox"> <span id="textoDebug"></span></label>
+    </header>
+    <main id="lineas" class="lineas" tabindex="0" aria-live="off"></main>
+    <button type="button" id="irAbajo" class="irAbajo" hidden></button>
+    <footer class="pie">
+        <span id="contador" class="contador"></span>
+        <span id="mensaje" class="mensaje" role="status"></span>
+        <div class="acciones">
+            <button type="button" id="pausar" aria-pressed="false"></button>
+            <button type="button" id="copiar"></button>
+            <button type="button" id="limpiar"></button>
+            <button type="button" id="carpeta"></button>
+            <button type="button" id="reportar" class="principal"></button>
+        </div>
+    </footer>
+    <script src="./assets/js/consolaventana.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@
 const Diagnostico   = require('./assets/js/diagnostico')
 const Discord       = require('./assets/js/discordwrapper')
 const Registro      = require('./assets/js/registro')
+const ConsolaJuego  = require('./assets/js/consolajuego')
 const { clipboard } = require('electron')
 
 const tAyuda = (k, p) => Lang.queryJS('inicio.' + k, p)
@@ -51,6 +52,69 @@ ajusteDiscord.addEventListener('change', () => {
     } else {
         Discord.apagar()
     }
+})
+
+/* ---------- Al abrir el juego: minimizar, cerrar o nada ---------- */
+
+const ajusteAlJugar = document.getElementById('ajusteAlJugar')
+const ajusteAlJugarDesc = document.getElementById('ajusteAlJugarDesc')
+function pintarAlJugar(){
+    ajusteAlJugar.value = ConfigManager.getAlJugar()
+    ajusteAlJugarDesc.textContent = ajusteAlJugar.value === 'cerrar' ? tAyuda('alJugarCerrarAviso') : tAyuda('alJugarDesc')
+}
+pintarAlJugar()
+ajusteAlJugar.addEventListener('change', () => {
+    ConfigManager.setAlJugar(ajusteAlJugar.value)
+    ConfigManager.save()
+    pintarAlJugar()
+})
+
+/* ---------- Consola del juego ---------- */
+
+const ajusteAvisos = document.getElementById('ajusteAvisos')
+ajusteAvisos.checked = ConfigManager.getAvisos()
+ajusteAvisos.addEventListener('change', () => {
+    ConfigManager.setAvisos(ajusteAvisos.checked)
+    ConfigManager.save()
+})
+
+const ajusteConsola = document.getElementById('ajusteConsola')
+ajusteConsola.checked = ConfigManager.getConsolaJuego()
+ajusteConsola.addEventListener('change', () => {
+    ConfigManager.setConsolaJuego(ajusteConsola.checked)
+    ConfigManager.save()
+})
+
+/** Textos de la ventana de la consola, en el idioma del launcher. */
+function textosConsola(){
+    const claves = ['ventana', 'todo', 'avisos', 'errores', 'buscar', 'debug', 'pausar', 'seguir', 'copiar',
+        'copiado', 'limpiar', 'carpeta', 'reportar', 'enviando', 'enviado', 'noEnviado', 'muchos', 'esperando',
+        'jugando', 'cerrado', 'caido', 'lineas', 'lineasFiltro', 'nuevas', 'abajo', 'vacio']
+    const textos = {}
+    for(const k of claves){
+        // Los {marcadores} se dejan para que los llene la ventana.
+        textos[k] = Lang.queryJS('consola.' + k, { codigo: '{codigo}', n: '{n}', v: '{v}' })
+    }
+    return textos
+}
+
+// "Enviar este error" desde la ventana de la consola.
+ipcRenderer.on('consola:pedirReporte', async (_e, pedido, sid) => {
+    const id = ConsolaJuego.idDe(sid)
+    let r
+    try {
+        r = await Reporte.enviar({
+            ...datosDeLanzamiento(id),
+            id,
+            titulo: Lang.queryJS('consola.reporteTitulo'),
+            mensaje: Lang.queryJS('consola.reporteMensaje'),
+            logJuego: ConsolaJuego.texto(sid)
+        })
+    } catch(err) {
+        loggerAyuda.error('No se pudo armar el reporte de la consola.', err)
+        r = { ok: false, motivo: 'red' }
+    }
+    ipcRenderer.send('consola:resultadoReporte', pedido, r)
 })
 
 /* ---------- Visor de logs ---------- */
@@ -162,7 +226,7 @@ modalLog.querySelector('[data-accion="carpeta"]').addEventListener('click', () =
     }
 })
 
-document.getElementById('ajusteVerLogs').addEventListener('click', async () => {
+async function verLogLauncher(){
     let texto = ''
     try {
         texto = await require('fs-extra').readFile(Registro.archivo, 'utf8')
@@ -170,6 +234,14 @@ document.getElementById('ajusteVerLogs').addEventListener('click', async () => {
         texto = tAyuda('logVacio')
     }
     abrirVisorLog(tAyuda('logLauncherTitulo'), texto, require('path').dirname(Registro.archivo))
+}
+
+document.getElementById('ajusteVerLogs').addEventListener('click', verLogLauncher)
+// El aviso (overlay.ejs) se carga después de este script: se escucha en el documento.
+document.addEventListener('click', e => {
+    if(e.target.closest?.('#overlayVerLog')){
+        verLogLauncher()
+    }
 })
 
 /* ---------- El juego se cerró con un error ---------- */
@@ -380,3 +452,81 @@ modalCrash.querySelector('[data-accion="reportar"]').addEventListener('click', e
         logJuego: c.log
     })
 })
+
+/* ---------- Esc cierra lo que está arriba ---------- */
+
+/*
+ * Un solo manejador (fase de captura) para que Esc haga una sola cosa, en orden:
+ * menús, ventanas (log, caída, crear instancia), noticia abierta, vista de
+ * instancia o servidor, Ajustes. Los avisos del launcher (overlay) tienen el suyo,
+ * y la captura de teclas del editor de ajustes del juego corre antes (en window).
+ */
+const visible = x => x != null && !x.hidden && x.offsetParent !== null
+
+document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape' || e.defaultPrevented){
+        return
+    }
+    if(document.getElementById('overlayContainer')?.style.display !== 'none'){
+        return
+    }
+    const hecho = () => {
+        e.preventDefault()
+        e.stopPropagation()
+    }
+    const menuC = document.getElementById('menuCuentas')
+    const menuI = document.getElementById('menuInstancia')
+    if(!menuC.hidden){
+        cerrarMenuCuentas()
+        document.getElementById('cuentaCambiar').focus()
+        return hecho()
+    }
+    if(!menuI.hidden){
+        cerrarMenuInstancia()
+        tarjetaDelMenu?.focus()
+        return hecho()
+    }
+    if(!modalLog.hidden){
+        modalLog.hidden = true
+        return hecho()
+    }
+    if(!modalCrash.hidden){
+        modalCrash.querySelector('[data-accion="cerrar"]').click()
+        return hecho()
+    }
+    if(!document.getElementById('modalCrear').hidden){
+        cerrarCrear()
+        return hecho()
+    }
+    // En un campo de texto con algo escrito, Esc solo lo borra (lo hace el navegador en type=search).
+    const foco = document.activeElement
+    if(foco?.matches?.('input[type="search"]') && foco.value){
+        return
+    }
+    if(getCurrentView() === VIEWS.settings){
+        document.getElementById('settingsNavDone').click()
+        return hecho()
+    }
+    if(getCurrentView() !== VIEWS.landing){
+        return
+    }
+    const volverNoticia = document.getElementById('noticiaVolver')
+    if(visible(volverNoticia)){
+        volverNoticia.click()
+        return hecho()
+    }
+    const volver = [...document.querySelectorAll('[data-volver]')].find(visible)
+    if(volver){
+        volver.click()
+        return hecho()
+    }
+}, true)
+
+/* Al abrir una ventana, el foco pasa adentro (para el teclado y lectores de pantalla). */
+for(const modal of [modalLog, modalCrash]){
+    new MutationObserver(() => {
+        if(!modal.hidden){
+            modal.querySelector('button, [tabindex="0"]')?.focus()
+        }
+    }).observe(modal, { attributes: true, attributeFilter: ['hidden'] })
+}

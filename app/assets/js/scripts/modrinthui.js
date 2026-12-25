@@ -23,12 +23,16 @@ function formatoDescargas(n){
  * Operación larga con el panel de progreso de abajo (el mismo de JUGAR).
  */
 async function conProgreso(texto, fn){
+    // Estas descargas no se pueden cortar a mitad: sin botón Cancelar.
+    empezarLanzamiento()
+    document.body.setAttribute('sinCancelar', '')
     setLaunchDetails(texto)
     setLaunchPercentage(0)
     toggleLaunchArea(true)
     try {
         return await fn()
     } finally {
+        document.body.removeAttribute('sinCancelar')
         toggleLaunchArea(false)
         remote.getCurrentWindow().setProgressBar(-1)
     }
@@ -50,7 +54,11 @@ function crearBuscadorModrinth(o){
     const cabeza = el('div', 'buscadorCabeza')
     cabeza.append(el('h3', 'tituloPixel', o.modpacks ? tMr('tituloModpacks') : tMr('titulo')))
     const tipos = el('div', 'tiposBusqueda')
-    if(o.tipos.length > 1){
+    const pintarTipos = () => {
+        tipos.replaceChildren()
+        if(o.tipos.length < 2){
+            return
+        }
         for(const t of o.tipos){
             const b = el('button', null, tMr('tipo.' + t))
             b.type = 'button'
@@ -65,6 +73,7 @@ function crearBuscadorModrinth(o){
             tipos.append(b)
         }
     }
+    pintarTipos()
     cabeza.append(tipos)
     const campo = el('input', 'campoBusqueda')
     campo.type = 'search'
@@ -213,7 +222,21 @@ function crearBuscadorModrinth(o){
     })
     mas.addEventListener('click', () => buscar(false))
 
-    return { buscar: () => buscar(true), refrescar: () => buscar(true) }
+    return {
+        buscar: () => buscar(true),
+        refrescar: () => buscar(true),
+        /** Cambia qué se puede buscar (las instancias vanilla no llevan mods). */
+        ponerTipos(lista){
+            if(lista.join() === o.tipos.join()){
+                return
+            }
+            o.tipos = lista
+            if(!lista.includes(tipo)){
+                tipo = lista[0]
+            }
+            pintarTipos()
+        }
+    }
 }
 
 /* ---------- Instancias propias ---------- */
@@ -255,6 +278,8 @@ for(const [grupo, buscador] of [['instancia', buscadorInstancia], ['servidor', b
 const abrirInstanciaOriginal = abrirInstancia
 abrirInstancia = function(id, pestana){
     abrirInstanciaOriginal(id, pestana)
+    const vanilla = Instancias.obtener(id)?.loader === 'vanilla'
+    buscadorInstancia.ponerTipos(vanilla ? ['resourcepack', 'shader'] : ['mod', 'resourcepack', 'shader'])
     if(pestana === 'mods'){
         buscadorInstancia.buscar()
     }
@@ -417,10 +442,15 @@ async function pintarFicha(hit){
     const campoVersion = el('label', 'campo')
     const select = el('select')
     versiones.forEach((v, i) => {
-        const o = el('option', null, `${v.version_number}${v.game_versions?.[0] ? ' · ' + v.game_versions[v.game_versions.length - 1] : ''}`)
+        // Alfa y beta se marcan: pueden venir rotas.
+        const tipo = v.version_type && v.version_type !== 'release' ? ` (${tMp('tipo.' + v.version_type)})` : ''
+        const o = el('option', null, `${v.version_number}${v.game_versions?.[0] ? ' · ' + v.game_versions[v.game_versions.length - 1] : ''}${tipo}`)
         o.value = String(i)
         select.append(o)
     })
+    // Por defecto, la última estable (si no hay, la más nueva).
+    const estable = versiones.findIndex(v => (v.version_type ?? 'release') === 'release')
+    select.value = String(Math.max(0, estable))
     campoVersion.append(el('span', null, tMp('version')), select)
     const campoNombre = el('label', 'campo')
     const nombre = el('input')
@@ -448,7 +478,10 @@ async function pintarFicha(hit){
         const v = versiones[Number(select.value)]
         importarModpackVersion(hit, v, nombre.value.trim() || hit.title)
     })
-    modpackFicha.replaceChildren(cabeza, desc, chips, campoVersion, campoNombre, instalar, link)
+    // Instalar queda fijo abajo de la ficha aunque haya que bajar para leerla.
+    const pie = el('div', 'fichaPie')
+    pie.append(instalar, link)
+    modpackFicha.replaceChildren(cabeza, desc, chips, campoVersion, campoNombre, pie)
 }
 
 async function importarModpackVersion(hit, version, nombre){

@@ -2,23 +2,21 @@
     <div id="settingsContainerLeft">
         <div id="settingsNavContainer">
             <div id="settingsNavHeader">
+                <button id="settingsNavDone" class="ajustesVolver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span><%- lang('settings.navDone') %></span></button>
                 <span id="settingsNavHeaderText"><%- lang('settings.navHeaderText') %></span>
             </div>
             <div id="settingsNavItemsContainer">
                 <div id="settingsNavItemsContent">
-                    <button class="settingsNavItem" rSc="settingsTabAccount" id="settingsNavAccount" selected><%- lang('settings.navAccount') %></button>
-                    <button class="settingsNavItem" rSc="settingsTabSkin"><%- lang('settings.navSkin') %></button>
-                    <button class="settingsNavItem" rSc="settingsTabMinecraft"><%- lang('settings.navMinecraft') %></button>
-                    <button class="settingsNavItem" rSc="settingsTabMods"><%- lang('settings.navMods') %></button>
-                    <button class="settingsNavItem" rSc="settingsTabJava"><%- lang('settings.navJava') %></button>
-                    <button class="settingsNavItem" rSc="settingsTabLauncher"><%- lang('settings.navLauncher') %></button>
+                    <button class="settingsNavItem" rSc="settingsTabAccount" id="settingsNavAccount" selected><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span><%- lang('settings.navAccount') %></span></button>
+                    <button class="settingsNavItem" rSc="settingsTabSkin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l4 4-3 2v12H7V9L4 7z"/></svg><span><%- lang('settings.navSkin') %></span></button>
+                    <button class="settingsNavItem" rSc="settingsTabMinecraft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg><span><%- lang('settings.navMinecraft') %></span></button>
+                    <!-- Mods y Java de cada servidor ahora están en su página (pestañas Mods y Rendimiento). -->
+                    <button class="settingsNavItem" rSc="settingsTabMods" style="display: none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H5a2 2 0 00-2 2v5h3a2 2 0 010 4H3v5a2 2 0 002 2h5v-3a2 2 0 014 0v3h5a2 2 0 002-2v-5h-3a2 2 0 010-4h3V5a2 2 0 00-2-2h-5v3a2 2 0 01-4 0z"/></svg><span><%- lang('settings.navMods') %></span></button>
+                    <button class="settingsNavItem" rSc="settingsTabJava" style="display: none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14h10v3a4 4 0 01-4 4h-2a4 4 0 01-4-4zM16 15h1a2 2 0 000-4h-1M9 3c-1 2 2 3 1 5M13 3c-1 2 2 3 1 5"/></svg><span><%- lang('settings.navJava') %></span></button>
+                    <button class="settingsNavItem" rSc="settingsTabLauncher"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span><%- lang('settings.navLauncher') %></span></button>
                     <div class="settingsNavSpacer"></div>
-                    <button class="settingsNavItem" rSc="settingsTabAbout"><%- lang('settings.navAbout') %></button>
-                    <button class="settingsNavItem" rSc="settingsTabUpdate" id="settingsNavUpdate"><%- lang('settings.navUpdates') %></button>
-                    <div id="settingsNavContentBottom">
-                        <div class="settingsNavDivider"></div>
-                        <button id="settingsNavDone"><%- lang('settings.navDone') %></button>
-                    </div>
+                    <button class="settingsNavItem" rSc="settingsTabAbout"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span><%- lang('settings.navAbout') %></span></button>
+                    <button class="settingsNavItem" rSc="settingsTabUpdate" id="settingsNavUpdate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-3-6.7L21 8M21 3v5h-5"/></svg><span><%- lang('settings.navUpdates') %></span></button>
                 </div>
             </div>
         </div>
@@ -50,7 +48,8 @@
                 </div>
             </div>
 
-            <div class="settingsAuthAccountTypeContainer">
+            <!-- Mojang: solo se ve si quedó una cuenta vieja guardada (para poder sacarla). -->
+            <div class="settingsAuthAccountTypeContainer" id="settingsMojangContainer" style="display: none;">
                 <div class="settingsAuthAccountTypeHeader">
                     <div class="settingsAuthAccountTypeHeaderLeft">
                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 9.677 9.667">
@@ -61,7 +60,7 @@
                         <span><%- lang('settings.mojangAccount') %></span>
                     </div>
                     <div class="settingsAuthAccountTypeHeaderRight">
-                        <button class="settingsAddAuthAccount" id="settingsAddMojangAccount"><%- lang('settings.addMojangAccount') %></button>
+                        <button class="settingsAddAuthAccount" id="settingsAddMojangAccount" style="display: none;"><%- lang('settings.addMojangAccount') %></button>
                     </div>
                 </div>
                 
@@ -152,6 +151,19 @@
                         <input type="checkbox" cValue="LaunchDetached">
                         <span class="toggleSwitchSlider"></span>
                     </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><%- lang('inicio.alJugarTitulo') %></span>
+                    <span class="settingsFieldDesc" id="ajusteAlJugarDesc"><%- lang('inicio.alJugarDesc') %></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <select id="ajusteAlJugar" class="ajusteSelect">
+                        <option value="minimizar"><%- lang('inicio.alJugarMinimizar') %></option>
+                        <option value="cerrar"><%- lang('inicio.alJugarCerrar') %></option>
+                        <option value="nada"><%- lang('inicio.alJugarNada') %></option>
+                    </select>
                 </div>
             </div>
             <section id="perfilBase" class="perfilBase">
@@ -409,6 +421,30 @@
             </div>
             <div class="settingsFieldContainer">
                 <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><%- lang('inicio.ajusteAvisosTitulo') %></span>
+                    <span class="settingsFieldDesc"><%- lang('inicio.ajusteAvisosDesc') %></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" id="ajusteAvisos">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><%- lang('inicio.ajusteConsolaTitulo') %></span>
+                    <span class="settingsFieldDesc"><%- lang('inicio.ajusteConsolaDesc') %></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" id="ajusteConsola">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><%- lang('settings.allowPrereleaseTitle') %></span>
                     <span class="settingsFieldDesc"><%- lang('settings.allowPrereleaseDesc') %></span>
                 </div>
@@ -456,7 +492,7 @@
                             <span id="settingsAboutCurrentVersionTitle"><%- lang('settings.stableRelease') %></span>
                             <div id="settingsAboutCurrentVersionLine">
                                 <span id="settingsAboutCurrentVersionText"><%- lang('settings.versionText') %></span>
-                                <span id="settingsAboutCurrentVersionValue">0.0.1-alpha.18</span>
+                                <span id="settingsAboutCurrentVersionValue"></span>
                             </div>
                         </div>
                     </div>
@@ -466,7 +502,7 @@
                     <!-- The following must be included in third-party usage. -->
                     <!-- <a href="https://github.com/dscalzi/HeliosLauncher" id="settingsAboutSourceButton" class="settingsAboutButton">Original Source</a> -->
                     <a href="<%- lang('settings.supportLink') %>" id="settingsAboutSupportButton" class="settingsAboutButton"><%- lang('settings.support') %></a>
-                    <a href="#" id="settingsAboutDevToolsButton" class="settingsAboutButton"><%- lang('settings.devToolsConsole') %></a>
+                    <a href="#" id="settingsAboutDevToolsButton" class="settingsAboutButton" style="display: none;"><%- lang('settings.devToolsConsole') %></a>
                 </div>
                 <span id="settingsAboutDisclaimer"><%- lang('app.disclaimer') %></span>
             </div>
@@ -501,7 +537,7 @@
                             <span id="settingsUpdateVersionTitle"><%- lang('settings.stableRelease') %></span>
                             <div id="settingsUpdateVersionLine">
                                 <span id="settingsUpdateVersionText"><%- lang('settings.versionText') %> </span>
-                                <span id="settingsUpdateVersionValue">0.0.1-alpha.18</span>
+                                <span id="settingsUpdateVersionValue"></span>
                             </div>
                         </div>
                     </div>

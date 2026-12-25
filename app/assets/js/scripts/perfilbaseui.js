@@ -159,18 +159,5 @@ async function usarComoPerfilBase(c){
     toggleOverlay(true)
 }
 
-// settings.ejs se carga antes que landing.ejs: los botones de las vistas, al final.
-document.addEventListener('DOMContentLoaded', () => {
-    document.querySelector('#seccionInstancia [data-accion="perfilBase"]').addEventListener('click', () => {
-        const inst = Instancias.obtener(instanciaAbierta)
-        if(inst){
-            usarComoPerfilBase({ nombre: inst.nombre, mc: inst.mc, dir: Instancias.carpeta(inst.id) })
-        }
-    })
-    document.querySelector('#seccionServidor [data-accion="perfilBase"]').addEventListener('click', () => {
-        const serv = servidorPorId(idVista())
-        if(serv){
-            usarComoPerfilBase({ nombre: serv.rawServer.name, mc: serv.rawServer.minecraftVersion, dir: require('path').join(ConfigManager.getInstanceDirectory(), serv.rawServer.id) })
-        }
-    })
-})
+// "Usar como perfil base" está en la pestaña Ajustes del juego (ver abrirAjustesJuego en inicio.js).
+

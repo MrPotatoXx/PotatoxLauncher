@@ -47,8 +47,64 @@ const loggerLanding = LoggerUtil.getLogger('Landing')
  * @param {boolean} loading True if the loading area should be shown, otherwise false.
  */
 function toggleLaunchArea(loading){
+    // Después de cancelar, lo que siga corriendo no vuelve a mostrar el progreso.
+    if(loading && lanzamientoCancelado){
+        return
+    }
     // El progreso es un panel flotante y deshabilita todos los botones JUGAR.
     document.body.toggleAttribute('lanzando', loading)
+    if(!loading){
+        inicioBajada = null
+        document.getElementById('launch_eta').hidden = true
+    }
+}
+
+/* ---------- Cancelar la descarga o preparación en curso ---------- */
+
+/** Lo que se está preparando ahora se puede cancelar (se pone en false al empezar). */
+let lanzamientoCancelado = false
+/** Funciones que detienen lo que corre (procesos de descarga). */
+const alCancelarLanzamiento = new Set()
+
+function empezarLanzamiento(){
+    lanzamientoCancelado = false
+    alCancelarLanzamiento.clear()
+}
+
+/** Registra cómo detener algo mientras se prepara el juego. Devuelve cómo sacarlo. */
+function cancelable(fn){
+    alCancelarLanzamiento.add(fn)
+    return () => alCancelarLanzamiento.delete(fn)
+}
+
+function cancelarLanzamiento(){
+    if(!document.body.hasAttribute('lanzando')){
+        return
+    }
+    LoggerUtil.getLogger('LaunchSuite').info('El jugador canceló la descarga.')
+    lanzamientoCancelado = true
+    for(const fn of alCancelarLanzamiento){
+        try {
+            fn()
+        } catch(_err) {
+            // Ya había terminado.
+        }
+    }
+    alCancelarLanzamiento.clear()
+    remote.getCurrentWindow().setProgressBar(-1)
+    toggleLaunchArea(false)
+}
+document.getElementById('launch_cancelar').addEventListener('click', cancelarLanzamiento)
+
+/** Para el tiempo restante de la descarga. */
+let inicioBajada = null
+
+function textoRestante(segundos){
+    if(segundos < 60){
+        return Lang.queryJS('inicio.restanteSegundos')
+    }
+    const min = Math.round(segundos / 60)
+    return Lang.queryJS('inicio.restanteMinutos', { min })
 }
 
 /**
@@ -79,6 +135,19 @@ function setLaunchPercentage(percent){
 function setDownloadPercentage(percent){
     remote.getCurrentWindow().setProgressBar(percent/100)
     setLaunchPercentage(percent)
+    // Tiempo restante estimado con lo que lleva (se muestra pasado el 3 %).
+    const eta = document.getElementById('launch_eta')
+    if(inicioBajada == null || percent < (inicioBajada.desde ?? 0)){
+        inicioBajada = { t: Date.now(), desde: percent }
+    }
+    const hecho = percent - inicioBajada.desde
+    const pasado = (Date.now() - inicioBajada.t) / 1000
+    if(hecho >= 3 && pasado > 2 && percent < 100){
+        eta.textContent = textoRestante(pasado * (100 - percent) / hecho)
+        eta.hidden = false
+    } else if(percent >= 100){
+        eta.hidden = true
+    }
 }
 
 /**
@@ -101,6 +170,53 @@ let ultimoLanzamiento = null
 let alTenerJava = () => dlAsync()
 
 /**
+ * Pregunta con el aviso del launcher. Resuelve true si el jugador acepta.
+ */
+function preguntarAntesDeJugar(titulo, texto, si){
+    return new Promise(resolver => {
+        setOverlayContent(titulo, texto, si, Lang.queryJS('inicio.cancelar'))
+        setOverlayHandler(() => {
+            toggleOverlay(false)
+            resolver(true)
+        })
+        setDismissHandler(() => {
+            toggleOverlay(false)
+            resolver(false)
+        })
+        toggleOverlay(true, true)
+    })
+}
+
+/**
+ * Avisos antes de abrir el juego: servidor apagado o cerrado, y otro juego
+ * ya abierto (más fuerte si es la misma carpeta). Nunca bloquea: el jugador
+ * puede seguir igual.
+ *
+ * @param {{tipo: 'servidor'|'instancia', id: string, nombre: string, carpeta: string}} d
+ * @returns {Promise<boolean>} true para seguir.
+ */
+async function antesDeJugar(d){
+    const q = (k, p) => Lang.queryJS('inicio.antesDeJugar.' + k, p)
+    if(d.tipo === 'servidor' && typeof estadoServidor === 'function'){
+        const clave = estadoServidor(d.id).clave
+        if(['apagado', 'cerrado', 'sinConexion', 'proximamente', 'pruebas'].includes(clave)){
+            const seguir = await preguntarAntesDeJugar(q(clave + 'Titulo', { nombre: d.nombre }), q(clave + 'Texto'), q('jugarIgual'))
+            if(!seguir){
+                return false
+            }
+        }
+    }
+    if(juegosAbiertos.size > 0){
+        if(juegoAbiertoEnCarpeta(d.carpeta)){
+            return preguntarAntesDeJugar(q('mismoTitulo', { nombre: d.nombre }), q('mismoTexto'), q('mismoSi'))
+        }
+        const abiertos = [...new Set([...juegosAbiertos.values()].map(j => j.nombre))].join(', ')
+        return preguntarAntesDeJugar(q('otroTitulo'), q('otroTexto', { abiertos }), q('otroSi'))
+    }
+    return true
+}
+
+/**
  * Lanza el servidor seleccionado (del distribution.json).
  */
 async function lanzarServidor(){
@@ -108,6 +224,18 @@ async function lanzarServidor(){
     if(document.body.hasAttribute('actualizacionObligatoria')){
         return
     }
+    // Mientras se prepara otro juego, no (la barra de progreso es una sola).
+    if(document.body.hasAttribute('lanzando')){
+        return
+    }
+    {
+        const id = ConfigManager.getSelectedServer()
+        const nombre = (await DistroAPI.getDistribution())?.getServerById(id)?.rawServer.name ?? id
+        if(!await antesDeJugar({ tipo: 'servidor', id, nombre, carpeta: path.join(ConfigManager.getInstanceDirectory(), id) })){
+            return
+        }
+    }
+    empezarLanzamiento()
     loggerLanding.info('Launching game..')
     try {
         idLanzamiento = ConfigManager.getSelectedServer()
@@ -135,7 +263,7 @@ async function lanzarServidor(){
         }
     } catch(err) {
         loggerLanding.error('Unhandled error in during launch process.', err)
-        showLaunchFailure(Lang.queryJS('landing.launch.failureTitle'), Lang.queryJS('landing.launch.failureText'))
+        showLaunchFailure(Lang.queryJS('landing.launch.failureTitle'), Lang.queryJS('landing.launch.failureText'), err)
     }
 }
 
@@ -150,6 +278,9 @@ async function lanzarInstancia(id){
     if(document.body.hasAttribute('actualizacionObligatoria')){
         return
     }
+    if(document.body.hasAttribute('lanzando')){
+        return
+    }
     const inst = Instancias.obtener(id)
     if(inst == null){
         return
@@ -158,6 +289,10 @@ async function lanzarInstancia(id){
         loggerLanding.error('You must be logged into an account.')
         return
     }
+    if(!await antesDeJugar({ tipo: 'instancia', id, nombre: inst.nombre, carpeta: Instancias.carpeta(id) })){
+        return
+    }
+    empezarLanzamiento()
     loggerLanding.info(`Launching local instance ${id}..`)
     idLanzamiento = id
     ultimoLanzamiento = () => lanzarInstancia(id)
@@ -177,6 +312,7 @@ async function lanzarInstancia(id){
         setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
         let bajando = false
         const { javaMajor } = await Instancias.prepararArchivos(inst, serv, {
+            cancelable,
             validando: p => setLaunchPercentage(p),
             bajando: p => {
                 if(!bajando){
@@ -221,7 +357,7 @@ async function lanzarInstancia(id){
     } catch(err) {
         loggerLanding.error('Error while launching local instance.', err)
         remote.getCurrentWindow().setProgressBar(-1)
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
+        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
     }
 }
 
@@ -361,20 +497,67 @@ refreshMojangStatuses()
 // Refresh statuses every hour. The status page itself refreshes every day so...
 let mojangStatusListener = setInterval(() => refreshMojangStatuses(true), 60*60*1000)
 
+function escaparHtmlFallo(t){
+    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/**
+ * Causa probable de un error, en palabras del jugador (o null si no se sabe).
+ */
+function causaDeError(err){
+    if(err == null){
+        return null
+    }
+    const codigo = err.code ?? err.cause?.code ?? ''
+    const texto = `${codigo} ${err.message ?? ''}`
+    const c = k => Lang.queryJS('landing.causa.' + k)
+    if(/ENOSPC|not enough space|espacio/i.test(texto)){
+        return c('disco')
+    }
+    if(/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ESOCKETTIMEDOUT|ENETUNREACH|socket hang up|network|timed? ?out/i.test(texto)){
+        return c('red')
+    }
+    if(/EPERM|EACCES|EBUSY|operation not permitted|resource busy/i.test(texto)){
+        return c('bloqueado')
+    }
+    if(/sha1|hash|checksum|integrity/i.test(texto)){
+        return c('archivo')
+    }
+    if(/java|jvm/i.test(texto)){
+        return c('java')
+    }
+    return null
+}
+
 /**
  * Shows an error overlay, toggles off the launch area.
- * 
+ *
  * @param {string} title The overlay title.
  * @param {string} desc The overlay description.
+ * @param {Error} [err] El error, para mostrar la causa y el detalle.
  */
-function showLaunchFailure(title, desc){
+function showLaunchFailure(title, desc, err){
+    // El jugador canceló: lo que falle después (procesos cortados) no es un error.
+    if(lanzamientoCancelado){
+        toggleLaunchArea(false)
+        return
+    }
+    let detalle = ''
+    if(err != null && typeof desc === 'string'){
+        const causa = causaDeError(err)
+        const mensaje = String(err.message ?? err.desc ?? err).split('\n')[0].slice(0, 300)
+        // Sin tokens ni carpeta de usuario, igual que en el reporte.
+        const limpio = require('./assets/js/reporte').limpiar(mensaje)
+        detalle = (causa ? `<p class="falloCausa">${causa}</p>` : '')
+            + (limpio && limpio !== 'undefined' ? `<code class="falloDetalle">${escaparHtmlFallo(limpio)}</code>` : '')
+    }
     setOverlayContent(
         title,
-        `<img class="overlayMascota" src="assets/images/potato/mascota-error.png" alt="">${desc}`,
+        `<img class="overlayMascota" src="assets/images/potato/mascota-error.png" alt="">${desc}${detalle}`,
         Lang.queryJS('landing.launch.okay')
     )
     if(typeof ofrecerReporte === 'function'){
-        ofrecerReporte({ id: idLanzamiento, titulo: title, mensaje: desc })
+        ofrecerReporte({ id: idLanzamiento, titulo: title, mensaje: `${desc}${detalle}` })
     }
     setOverlayHandler(null)
     toggleOverlay(true)
@@ -570,10 +753,54 @@ async function downloadJava(effectiveJavaOptions) {
 
 }
 
-// Keep reference to Minecraft Process
-let proc
-// Carpeta del juego abierto ahora (el editor de ajustes no guarda ahí mientras tanto).
-let carpetaEnJuego = null
+/**
+ * Juegos abiertos ahora (puede haber más de uno: por ejemplo, un mundo creativo
+ * mientras se juega en un servidor). El editor de ajustes no guarda en sus carpetas.
+ *
+ * @type {Map<ChildProcess, {id: string, nombre: string, carpeta: string, desde: number}>}
+ */
+const juegosAbiertos = new Map()
+
+/** El launcher se minimizó al abrir un juego (vuelve cuando se cierran todos). */
+let minimizadoPorJuego = false
+
+/** Ajustes → "Al abrir el juego": minimizar (por defecto), cerrar o dejarlo abierto. */
+function alAbrirJuego(){
+    const ventana = remote.getCurrentWindow()
+    const modo = ConfigManager.getAlJugar()
+    // Cerrar solo si el juego va separado: si no, cerrar el launcher lo cerraría.
+    if(modo === 'cerrar' && ConfigManager.getLaunchDetached()){
+        LoggerUtil.getLogger('LaunchSuite').info('Juego abierto: se cierra el launcher (Ajustes → Al abrir el juego).')
+        setTimeout(() => ventana.close(), 1500)
+        return
+    }
+    if(modo !== 'nada' && !ventana.isMinimized()){
+        ventana.minimize()
+        minimizadoPorJuego = true
+    }
+}
+
+/** Cuando se cierra el último juego, el launcher vuelve si se había minimizado. */
+function alCerrarJuego(){
+    if(minimizadoPorJuego && juegosAbiertos.size === 0){
+        minimizadoPorJuego = false
+        const ventana = remote.getCurrentWindow()
+        if(ventana.isMinimized()){
+            ventana.restore()
+        }
+    }
+}
+
+/** ¿Hay un juego abierto en esa carpeta? */
+function juegoAbiertoEnCarpeta(carpeta){
+    const a = path.resolve(carpeta).toLowerCase()
+    for(const j of juegosAbiertos.values()){
+        if(path.resolve(j.carpeta).toLowerCase() === a){
+            return true
+        }
+    }
+    return false
+}
 // Joined server regex
 // Change this if your server uses something different.
 const GAME_JOINED_REGEX = /\[.+\]: Sound engine started/
@@ -933,10 +1160,11 @@ async function dlAsync(login = true) {
     )
 
     fullRepairModule.spawnReceiver()
+    cancelable(() => fullRepairModule.childProcess.kill())
 
     fullRepairModule.childProcess.on('error', (err) => {
         loggerLaunchSuite.error('Error during launch', err)
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), err.message || Lang.queryJS('landing.dlAsync.errorDuringLaunchText'))
+        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.errorDuringLaunchText'), err)
     })
     fullRepairModule.childProcess.on('close', (code, _signal) => {
         if(code !== 0){
@@ -954,8 +1182,8 @@ async function dlAsync(login = true) {
         })
         setLaunchPercentage(100)
     } catch (err) {
-        loggerLaunchSuite.error('Error during file validation.')
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileVerificationTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
+        loggerLaunchSuite.error('Error during file validation.', err)
+        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileVerificationTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
         return
     }
     
@@ -970,8 +1198,8 @@ async function dlAsync(login = true) {
             })
             setDownloadPercentage(100)
         } catch(err) {
-            loggerLaunchSuite.error('Error during file download.')
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileDownloadTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
+            loggerLaunchSuite.error('Error during file download.', err)
+            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileDownloadTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
             return
         }
     } else {
@@ -1003,7 +1231,7 @@ async function dlAsync(login = true) {
         await ensureForgeInstalled(serv, modLoaderData)
     } catch(err) {
         loggerLaunchSuite.error('Error while preparing Forge.', err)
-        showLaunchFailure(Lang.queryJS('landing.forge.failureTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
+        showLaunchFailure(Lang.queryJS('landing.forge.failureTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
         return
     }
     setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
@@ -1011,6 +1239,72 @@ async function dlAsync(login = true) {
     if(login) {
         await offerMinecraftImport(serv)
         await lanzarProceso(serv, versionData, modLoaderData, distro)
+    }
+    return { reparados: invalidFileCount }
+}
+
+/**
+ * "Verificar archivos": revisa los archivos del juego y vuelve a bajar los que
+ * estén dañados o falten, sin abrir Minecraft. Solo toca archivos del juego
+ * (librerías, assets, mods del servidor): mundos, capturas y ajustes no.
+ */
+async function verificarArchivos(tipo, id){
+    if(document.body.hasAttribute('lanzando') || document.body.hasAttribute('actualizacionObligatoria')){
+        return
+    }
+    const carpeta = tipo === 'instancia' ? Instancias.carpeta(id) : path.join(ConfigManager.getInstanceDirectory(), id)
+    if(juegoAbiertoEnCarpeta(carpeta)){
+        await preguntarAntesDeJugar(Lang.queryJS('inicio.verificar.abiertoTitulo'), Lang.queryJS('inicio.verificar.abiertoTexto'), Lang.queryJS('inicio.verificar.entendido'))
+        return
+    }
+    empezarLanzamiento()
+    let fallo = false
+    let resultado = null
+    try {
+        if(tipo === 'servidor'){
+            if(ConfigManager.getSelectedServer() !== id){
+                updateSelectedServer((await DistroAPI.getDistribution()).getServerById(id))
+            }
+            resultado = await dlAsync(false)
+            fallo = resultado == null
+        } else {
+            const inst = Instancias.obtener(id)
+            setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
+            toggleLaunchArea(true)
+            setLaunchPercentage(0)
+            const loader = Instancias.LOADERS[inst.loader]
+            // Forge y NeoForge arman su perfil con Java al jugar: acá se revisa la base.
+            const { modulos } = loader.necesitaJava ? { modulos: [] } : await loader.perfil(inst)
+            const serv = Instancias.construirServidor(inst, modulos, 17)
+            const r = await Instancias.prepararArchivos(inst, serv, {
+                cancelable,
+                validando: p => setLaunchPercentage(p),
+                bajando: p => {
+                    setLaunchDetails(Lang.queryJS('landing.dlAsync.downloadingFiles'))
+                    setDownloadPercentage(p)
+                }
+            })
+            resultado = { reparados: r.bajados ?? 0 }
+        }
+    } catch(err) {
+        fallo = true
+        if(!err?.cancelado){
+            LoggerUtil.getLogger('LaunchSuite').error('No se pudieron verificar los archivos.', err)
+            showLaunchFailure(Lang.queryJS('inicio.verificar.errorTitulo'), err?.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
+        }
+    }
+    remote.getCurrentWindow().setProgressBar(-1)
+    if(lanzamientoCancelado){
+        return
+    }
+    if(!fallo && resultado != null){
+        toggleLaunchArea(false)
+        const n = resultado.reparados ?? 0
+        setOverlayContent(Lang.queryJS('inicio.verificar.listoTitulo'),
+            n > 0 ? Lang.queryJS('inicio.verificar.reparados', { n }) : Lang.queryJS('inicio.verificar.todoBien'),
+            Lang.queryJS('inicio.verificar.entendido'))
+        setOverlayHandler(() => toggleOverlay(false))
+        toggleOverlay(true)
     }
 }
 
@@ -1020,6 +1314,9 @@ async function dlAsync(login = true) {
  */
 async function lanzarProceso(serv, versionData, modLoaderData, distro){
     const loggerLaunchSuite = LoggerUtil.getLogger('LaunchSuite')
+    if(lanzamientoCancelado){
+        return
+    }
     setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
     {
         // El token de Minecraft dura 24 h y antes solo se refrescaba al abrir el launcher.
@@ -1056,10 +1353,15 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
         // const SERVER_JOINED_REGEX = /\[.+\]: \[CHAT\] [a-zA-Z0-9_]{1,16} joined the game/
         const SERVER_JOINED_REGEX = new RegExp(`\\[.+\\]: \\[CHAT\\] ${authUser.displayName} joined the game`)
 
+        let proc = null
         const onLoadComplete = () => {
             toggleLaunchArea(false)
-            if(proc != null){
+            if(proc == null){
+                return
+            }
+            if(juegosAbiertos.has(proc)){
                 proc.stdout.on('data', gameStateChange)
+                alAbrirJuego()
             }
             proc.stdout.removeListener('data', tempListener)
             proc.stderr.removeListener('data', gameErrorListener)
@@ -1121,17 +1423,46 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
             proc.stderr.on('data', guardarSalida)
             const inicioJuego = Date.now()
             const carpetaJuego = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
-            carpetaEnJuego = carpetaJuego
+            juegosAbiertos.set(proc, { id: serv.rawServer.id, nombre: serv.rawServer.name, carpeta: carpetaJuego, desde: inicioJuego })
+
+            // Consola del juego en vivo (si está activada en Ajustes).
+            let consola = null
+            if(ConfigManager.getConsolaJuego() && typeof textosConsola === 'function'){
+                try {
+                    consola = require('./assets/js/consolajuego').iniciar({
+                        id: serv.rawServer.id,
+                        titulo: serv.rawServer.name,
+                        carpetaLogs: path.join(carpetaJuego, 'logs'),
+                        textos: textosConsola()
+                    })
+                    proc.stdout.on('data', d => consola.agregar(d, 'out'))
+                    proc.stderr.on('data', d => consola.agregar(d, 'err'))
+                } catch(err) {
+                    loggerLaunchSuite.warn('No se pudo abrir la consola del juego.', err)
+                    consola = null
+                }
+            }
 
             // Discord: "Jugando <nombre>" (si está activado en Ajustes).
             if(typeof discordJugando === 'function'){
                 discordJugando(serv, distro)
             }
 
-            proc.on('close', code => {
-                proc = null
-                carpetaEnJuego = null
-                if(typeof discordEnLauncher === 'function'){
+            const esteJuego = proc
+            esteJuego.on('close', code => {
+                juegosAbiertos.delete(esteJuego)
+                consola?.fin(code)
+                alCerrarJuego()
+                // Tiempo jugado (solo instancias propias; los servidores no se guardan acá).
+                const instJugada = Instancias.obtener(serv.rawServer.id)
+                if(instJugada != null){
+                    const segundos = Math.round((Date.now() - inicioJuego) / 1000)
+                    Instancias.actualizar(instJugada.id, { tiempoJugado: (instJugada.tiempoJugado ?? 0) + segundos })
+                    if(typeof pintarInstancias === 'function'){
+                        pintarInstancias()
+                    }
+                }
+                if(juegosAbiertos.size === 0 && typeof discordEnLauncher === 'function'){
                     discordEnLauncher()
                 }
                 // 0: el jugador cerró el juego. Otro código: se cayó.
@@ -1144,7 +1475,7 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
         } catch(err) {
 
             loggerLaunchSuite.error('Error during launch', err)
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.checkConsoleForDetails'))
+            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.checkConsoleForDetails'), err)
 
         }
     }

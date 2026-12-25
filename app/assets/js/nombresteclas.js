@@ -206,3 +206,70 @@ exports.jarsDe = async function(carpeta){
         return []
     }
 }
+
+/* ---------- Nombre y versión de un mod (sin leer los idiomas) ---------- */
+
+const cacheInfo = new Map()
+
+function versionDelMod(archivos, manifiesto){
+    if(archivos.fabric){
+        try {
+            return JSON.parse(archivos.fabric.replace(/[\r\n\t]+/g, ' ')).version ?? null
+        } catch(_err) { /* sigue */ }
+    }
+    if(archivos.quilt){
+        try {
+            return JSON.parse(archivos.quilt).quilt_loader?.version ?? null
+        } catch(_err) { /* sigue */ }
+    }
+    if(archivos.forge){
+        const m = /^\s*version\s*=\s*["']([^"']+)["']/m.exec(archivos.forge)
+        if(m && !m[1].includes('${')){
+            return m[1]
+        }
+        const v = /^Implementation-Version:\s*(.+)$/m.exec(manifiesto ?? '')
+        if(v){
+            return v[1].trim()
+        }
+    }
+    return null
+}
+
+/**
+ * Nombre y versión de un mod leyendo solo su ficha (fabric.mod.json, mods.toml…).
+ *
+ * @param {string} ruta El jar.
+ * @returns {Promise<{nombre: string|null, version: string|null}>}
+ */
+exports.infoMod = async function(ruta){
+    let st
+    try {
+        st = await fs.stat(ruta)
+    } catch(_err) {
+        return { nombre: null, version: null }
+    }
+    const clave = `${ruta}|${st.size}|${st.mtimeMs}`
+    if(cacheInfo.has(clave)){
+        return cacheInfo.get(clave)
+    }
+    let r = { nombre: null, version: null }
+    try {
+        const fh = await fs.open(ruta, 'r')
+        try {
+            const mapa = await entradas(fh, st.size)
+            const leer = async n => mapa.has(n) ? leerEntrada(fh, mapa.get(n)) : null
+            const archivos = {
+                fabric: await leer('fabric.mod.json'),
+                quilt: await leer('quilt.mod.json'),
+                forge: (await leer('META-INF/neoforge.mods.toml')) ?? (await leer('META-INF/mods.toml'))
+            }
+            r = { nombre: nombreDelMod(archivos), version: versionDelMod(archivos, archivos.forge ? await leer('META-INF/MANIFEST.MF') : null) }
+        } finally {
+            await fh.close()
+        }
+    } catch(_err) {
+        // Jar raro o dañado: se muestra con el nombre del archivo.
+    }
+    cacheInfo.set(clave, r)
+    return r
+}

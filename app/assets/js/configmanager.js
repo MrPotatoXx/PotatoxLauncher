@@ -349,6 +349,43 @@ exports.setDiscordActivo = function(activo){
     config.settings.launcher.discord = activo
 }
 
+/** Avisos de Windows (servidor abierto, noticia nueva, actualización lista). Prendidos por defecto. */
+exports.getAvisos = function(){
+    return config.settings.launcher.avisos !== false
+}
+
+exports.setAvisos = function(valor){
+    config.settings.launcher.avisos = valor === true
+}
+
+/** Orden de Mis instancias: 'reciente' (por defecto), 'nombre', 'jugado' o 'version'. */
+exports.getOrdenInstancias = function(){
+    const v = config.settings.launcher.ordenInstancias
+    return ['reciente', 'nombre', 'jugado', 'version'].includes(v) ? v : 'reciente'
+}
+
+exports.setOrdenInstancias = function(valor){
+    config.settings.launcher.ordenInstancias = valor
+}
+
+/** Qué hace el launcher al abrir el juego: 'minimizar' (por defecto), 'cerrar' o 'nada'. */
+exports.getAlJugar = function(){
+    const v = config.settings.launcher.alJugar
+    return ['minimizar', 'cerrar', 'nada'].includes(v) ? v : 'minimizar'
+}
+
+exports.setAlJugar = function(valor){
+    config.settings.launcher.alJugar = ['minimizar', 'cerrar', 'nada'].includes(valor) ? valor : 'minimizar'
+}
+
+exports.getConsolaJuego = function(){
+    return config.settings.launcher.consolaJuego === true
+}
+
+exports.setConsolaJuego = function(activa){
+    config.settings.launcher.consolaJuego = activa === true
+}
+
 exports.getSelectedServer = function(def = false){
     return !def ? config.selectedServer : DEFAULT_CONFIG.clientToken
 }

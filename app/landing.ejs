@@ -63,17 +63,32 @@
             <%- lang('inicio.ajustes') %>
         </button>
 
-        <button id="cuentaTarjeta" data-seccion="perfil">
-            <img id="cuentaCabeza" alt="" src="assets/images/potato/icono-64.png">
-            <span class="cuentaTextos">
-                <span id="user_text"><%- lang('landing.usernamePlaceholder') %></span>
-                <span class="cuentaTipo"><%- lang('inicio.cuentaMicrosoft') %></span>
-            </span>
-        </button>
+        <div class="cuentaFila">
+            <button id="cuentaTarjeta" data-seccion="perfil">
+                <img id="cuentaCabeza" alt="" src="assets/images/potato/icono-64.png">
+                <span class="cuentaTextos">
+                    <span id="user_text"><%- lang('landing.usernamePlaceholder') %></span>
+                    <span class="cuentaTipo"><%- lang('inicio.cuentaMicrosoft') %></span>
+                </span>
+            </button>
+            <button id="cuentaCambiar" class="botonIcono" aria-haspopup="menu" aria-expanded="false" title="<%- lang('inicio.cambiarCuenta') %>" aria-label="<%- lang('inicio.cambiarCuenta') %>">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>
+            </button>
+            <div id="menuCuentas" class="menuFlotante" role="menu" hidden></div>
+        </div>
     </nav>
 
     <!-- Contenido -->
     <main id="contenido">
+
+        <!-- Avisos de conexión (sin internet, sesión sin renovar) -->
+        <div id="avisoConexion" class="avisoConexion" role="status" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0120 0M5 12a10 10 0 0114 0M8.5 15.5a5 5 0 017 0"/><circle cx="12" cy="19" r="1.2"/><path d="M3 3l18 18"/></svg>
+            <span id="avisoConexionTexto"></span>
+            <button type="button" class="botonTexto" id="avisoConexionReintentar"><%- lang('inicio.avisoConexionReintentar') %></button>
+            <button type="button" class="avisoConexionCerrar" id="avisoConexionCerrar" aria-label="<%- lang('inicio.avisoConexionCerrar') %>">×</button>
+        </div>
+
 
         <!-- Inicio -->
         <section class="seccion" id="seccionInicio" data-seccion="inicio">
@@ -192,7 +207,17 @@
                     <%- lang('inicio.crearInstancia') %>
                 </button>
             </header>
+            <div class="barraInstancias">
+                <input type="search" id="instanciasBuscar" class="campoBusqueda" placeholder="<%- lang('inicio.instanciasBuscar') %>" aria-label="<%- lang('inicio.instanciasBuscar') %>">
+                <select id="instanciasOrden" class="ajusteSelect" aria-label="<%- lang('inicio.instanciasOrden') %>">
+                    <option value="reciente"><%- lang('inicio.ordenReciente') %></option>
+                    <option value="nombre"><%- lang('inicio.ordenNombre') %></option>
+                    <option value="jugado"><%- lang('inicio.ordenJugado') %></option>
+                    <option value="version"><%- lang('inicio.ordenVersion') %></option>
+                </select>
+            </div>
             <div class="grillaTarjetas" id="listaInstancias"></div>
+            <div id="menuInstancia" class="menuFlotante menuContextual" role="menu" hidden></div>
         </section>
 
         <!-- Vista de un servidor: plantilla con paneles (servidores-extra.json → paneles). -->
@@ -222,6 +247,7 @@
                 <button role="tab" data-pestana="mods" aria-selected="false"><%- lang('inicio.pestMods') %></button>
                 <button role="tab" data-pestana="carpetas" aria-selected="false"><%- lang('inicio.pestCarpetas') %></button>
                 <button role="tab" data-pestana="ajustes" aria-selected="false"><%- lang('inicio.pestAjustesJuego') %></button>
+                <button role="tab" data-pestana="rendimiento" aria-selected="false"><%- lang('inicio.pestRendimiento') %></button>
             </div>
             <div class="servidorCuerpo">
                 <div class="pestana" data-grupo="servidor" data-pestana="resumen">
@@ -232,6 +258,7 @@
                     <section class="bloqueMods">
                         <h3 class="tituloPixel"><%- lang('inicio.modsServidorTitulo') %></h3>
                         <p class="textoSuave"><%- lang('inicio.modsServidorNota') %></p>
+                        <input type="search" id="servidorModsBuscar" class="campoBusqueda buscarMods" placeholder="<%- lang('inicio.modsBuscar') %>" aria-label="<%- lang('inicio.modsBuscar') %>" hidden>
                         <div id="servidorMods" class="listaMods"></div>
                     </section>
                     <section class="bloqueMods" id="bloqueModsExtra">
@@ -251,13 +278,18 @@
                 </div>
                 <div class="pestana" data-grupo="servidor" data-pestana="carpetas" hidden>
                     <p class="textoSuave"><%- lang('inicio.carpetasServidorNota') %></p>
-                    <div id="servidorCarpetas" class="grillaCarpetas"></div>
-                    <div class="filaBotones">
-                        <button class="botonSecundario" data-accion="perfilBase"><%- lang('inicio.usarComoBase') %></button>
+                    <div class="barraVerificar">
+                        <button type="button" class="botonSecundario" data-accion="verificar"><%- lang('inicio.verificarArchivos') %></button>
+                        <span class="textoSuave"><%- lang('inicio.verificarArchivosDesc') %></span>
                     </div>
+                    <div id="servidorCarpetas" class="grillaCarpetas"></div>
+                    <div id="servidorMundos"></div>
                 </div>
                 <div class="pestana" data-grupo="servidor" data-pestana="ajustes" hidden>
                     <div id="ajustesServidor"></div>
+                </div>
+                <div class="pestana" data-grupo="servidor" data-pestana="rendimiento" hidden>
+                    <%- include('rendimiento', { grupo: 'servidor' }) %>
                 </div>
             </div>
         </section>
@@ -339,7 +371,12 @@
             </div>
 
             <div class="pestana" data-grupo="instancia" data-pestana="carpetas" hidden>
+                <div class="barraVerificar">
+                    <button type="button" class="botonSecundario" data-accion="verificar"><%- lang('inicio.verificarArchivos') %></button>
+                    <span class="textoSuave"><%- lang('inicio.verificarArchivosDesc') %></span>
+                </div>
                 <div id="instanciaCarpetas" class="grillaCarpetas"></div>
+                <div id="instanciaMundos"></div>
             </div>
 
             <div class="pestana" data-grupo="instancia" data-pestana="ajustes" hidden>
@@ -347,38 +384,10 @@
             </div>
 
             <div class="pestana" data-grupo="instancia" data-pestana="rendimiento" hidden>
-                <div class="panelesInstancia">
-                    <section class="panel">
-                        <h3><%- lang('inicio.instMemoriaTitulo') %></h3>
-                        <label class="filaRango">
-                            <input type="range" id="instanciaRam" min="1" max="16" step="0.5">
-                            <span id="instanciaRamValor"></span>
-                        </label>
-                        <p class="textoSuave" id="instanciaRamTotal"></p>
-                    </section>
-                    <section class="panel">
-                        <h3><%- lang('inicio.instJavaTitulo') %></h3>
-                        <p class="textoSuave" id="instanciaJava"></p>
-                        <div class="filaBotones">
-                            <button class="botonSecundario" data-accion="java"><%- lang('inicio.instElegirJava') %></button>
-                            <button class="botonSecundario" data-accion="javaAuto"><%- lang('inicio.instJavaAuto') %></button>
-                        </div>
-                    </section>
-                    <section class="panel anchoCompleto">
-                        <h3><%- lang('inicio.instJvmTitulo') %></h3>
-                        <p class="textoSuave"><%- lang('inicio.instJvmTexto') %></p>
-                        <textarea id="instanciaJvm" rows="3" spellcheck="false"></textarea>
-                        <div class="filaBotones">
-                            <button class="botonSecundario" data-accion="jvmGuardar"><%- lang('inicio.editGuardar') %></button>
-                            <button class="botonSecundario" data-accion="jvmDefecto"><%- lang('inicio.instJvmDefecto') %></button>
-                            <span id="jvmGuardado" class="textoSuave" hidden><%- lang('inicio.editGuardado') %></span>
-                        </div>
-                    </section>
-                </div>
+                <%- include('rendimiento', { grupo: 'instancia' }) %>
             </div>
 
             <div class="instanciaPie">
-                <button class="botonSecundario" data-accion="perfilBase"><%- lang('inicio.usarComoBase') %></button>
                 <button class="botonSecundario" data-accion="exportar"><%- lang('inicio.instExportar') %></button>
                 <button class="botonSecundario" data-accion="duplicar"><%- lang('inicio.instDuplicar') %></button>
                 <button class="botonPeligro" data-accion="borrar"><%- lang('inicio.instBorrar') %></button>
@@ -411,7 +420,11 @@
                 <progress id="launch_progress" value="0" max="100"></progress>
                 <span id="launch_progress_label">0%</span>
             </div>
+            <span id="launch_eta" class="textoSuave" hidden></span>
         </div>
+        <button type="button" id="launch_cancelar" class="botonIcono" title="<%- lang('inicio.cancelarDescarga') %>" aria-label="<%- lang('inicio.cancelarDescarga') %>">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
     </div>
     <div id="launch_content" hidden></div>
 

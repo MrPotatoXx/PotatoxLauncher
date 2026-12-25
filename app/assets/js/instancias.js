@@ -570,6 +570,14 @@ exports.prepararArchivos = function(inst, servidor, progreso){
         hijo.stdout.on('data', d => `${d}`.trim().split('\n').forEach(l => console.log(`\x1b[32m[instancia]\x1b[0m ${l}`)))
         hijo.stderr.on('data', d => `${d}`.trim().split('\n').forEach(l => console.log(`\x1b[31m[instancia]\x1b[0m ${l}`)))
         let terminado = false
+        // "Cancelar" en el panel de progreso corta la descarga.
+        progreso.cancelable?.(() => {
+            if(!terminado){
+                terminado = true
+                hijo.kill()
+                reject(Object.assign(new Error('Descarga cancelada.'), { cancelado: true }))
+            }
+        })
         hijo.on('message', m => {
             switch(m.tipo){
                 case 'validando':

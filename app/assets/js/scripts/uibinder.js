@@ -325,6 +325,13 @@ async function validateSelectedAccount(){
     const selectedAcc = ConfigManager.getSelectedAccount()
     if(selectedAcc != null){
         const val = await AuthManager.validateSelected()
+        // Sin internet: la cuenta se conserva y se avisa; se reintenta al volver la red.
+        if(typeof avisoConexion === 'function'){
+            avisoConexion('sesion', val === 'sinConexion')
+        }
+        if(val === 'sinConexion'){
+            return true
+        }
         if(!val){
             ConfigManager.removeAuthAccount(selectedAcc.uuid)
             ConfigManager.save()

@@ -697,6 +697,7 @@ function populateAuthAccounts(){
 
     settingsCurrentMicrosoftAccounts.innerHTML = microsoftAuthAccountStr
     settingsCurrentMojangAccounts.innerHTML = mojangAuthAccountStr
+    document.getElementById('settingsMojangContainer').style.display = mojangAuthAccountStr ? '' : 'none'
 }
 
 /**
@@ -1914,7 +1915,7 @@ async function runMinecraftImportFromSettings(){
 
     button.disabled = true
     button.innerHTML = mcImportQuery('checking')
-    const launcherProcRunning = typeof proc !== 'undefined' && proc != null && proc.exitCode == null
+    const launcherProcRunning = typeof juegoAbiertoEnCarpeta === 'function' && juegoAbiertoEnCarpeta(target.instanceDir)
     if(launcherProcRunning || await MinecraftImport.isGameRunning(target.instanceDir)){
         resetButton()
         showMinecraftImportMessage(mcImportQuery('gameRunningTitle'), mcImportQuery('gameRunningDesc', { server: escapeImportHtml(target.name) }))

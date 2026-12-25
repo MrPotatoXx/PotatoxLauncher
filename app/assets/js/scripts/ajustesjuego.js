@@ -199,13 +199,9 @@ function describirTeclaMod(id){
 
 /* ---------- Editor ---------- */
 
-/** Carpeta del juego que está abierto ahora (lo pone landing.js al lanzar). */
+/** ¿Hay un juego abierto en esa carpeta? (lo lleva landing.js). */
 function juegoAbiertoEn(carpeta){
-    if(typeof carpetaEnJuego === 'undefined' || carpetaEnJuego == null){
-        return false
-    }
-    const path = require('path')
-    return path.resolve(carpetaEnJuego).toLowerCase() === path.resolve(carpeta).toLowerCase()
+    return typeof juegoAbiertoEnCarpeta === 'function' && juegoAbiertoEnCarpeta(carpeta)
 }
 
 function nodo(tag, clase, texto){
@@ -253,6 +249,14 @@ function crearEditorAjustes(contenedor, op){
     restablecer.type = 'button'
     restablecer.hidden = true
     barra.append(subs, restablecer)
+    // "Usar como perfil base": guarda estos ajustes para las instancias nuevas.
+    if(typeof op.alUsarComoBase === 'function'){
+        const usarBase = nodo('button', 'botonSecundario ajUsarBase', tAj('usarComoBase'))
+        usarBase.type = 'button'
+        usarBase.title = tAj('usarComoBaseAyuda')
+        usarBase.addEventListener('click', () => op.alUsarComoBase())
+        barra.append(usarBase)
+    }
 
     const cuerpo = nodo('div', 'ajCuerpo')
     const aviso = nodo('div', 'ajAviso')
@@ -283,6 +287,7 @@ function crearEditorAjustes(contenedor, op){
         pendientes.textContent = n === 0 ? tAj('sinCambios') : tAj('cambios', { n })
         descartar.disabled = n === 0
         guardar.disabled = n === 0
+        pie.classList.toggle('conCambios', n > 0)
     }
 
     /* --- controles de cada tipo --- */

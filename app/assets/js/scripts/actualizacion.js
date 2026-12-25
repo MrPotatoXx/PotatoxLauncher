@@ -275,6 +275,9 @@ function alEventoActualizacion(evento, info){
             } else {
                 pintarAvisoOpcional()
                 mostrarToastUnaVez()
+                if(typeof notificar === 'function'){
+                    notificar(Lang.queryJS('inicio.avisos.actualizacionTitulo'), Lang.queryJS('inicio.avisos.actualizacionTexto', { version: estadoAct.ultima ?? '' }))
+                }
             }
             break
         case 'realerror':

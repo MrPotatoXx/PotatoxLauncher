@@ -2,7 +2,7 @@ const remoteMain = require('@electron/remote/main')
 remoteMain.initialize()
 
 // Requirements
-const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron')
+const { app, BrowserWindow, clipboard, ipcMain, Menu, shell } = require('electron')
 const autoUpdater                       = require('electron-updater').autoUpdater
 const ejse                              = require('ejs-electron')
 const isDev                             = require('./app/assets/js/isdev')
@@ -90,6 +90,156 @@ ipcMain.on('autoUpdateAction', (event, arg, data) => {
 // Redirect distribution index event from preloader to renderer.
 ipcMain.on('distributionIndexDone', (event, res) => {
     event.sender.send('distributionIndexDone', res)
+})
+
+// --- Consola del juego ---
+// La ventana principal manda las líneas ya limpias (sin tokens); aquí solo se
+// reenvían a una ventana por juego, que sigue abierta si el juego se cae.
+/** @type {Map<number, {win: BrowserWindow, cargada: boolean, cola: Array, carpetaLogs: string|null}>} */
+const consolas = new Map()
+const reportesConsola = new Map()
+let siguienteReporte = 1
+
+function aConsola(sid, canal, datos){
+    const c = consolas.get(sid)
+    if(c == null || c.win.isDestroyed()){
+        return
+    }
+    if(c.cargada){
+        c.win.webContents.send(canal, datos)
+    } else {
+        c.cola.push([canal, datos])
+    }
+}
+
+function desdeVentanaPrincipal(event){
+    return win != null && !win.isDestroyed() && event.sender === win.webContents
+}
+
+/** La consola que mandó el mensaje (o null si no es una consola). */
+function consolaDe(event){
+    for(const [sid, c] of consolas){
+        if(!c.win.isDestroyed() && c.win.webContents === event.sender){
+            return { sid, c }
+        }
+    }
+    return null
+}
+
+function abrirConsola(sid, titulo){
+    // Una consola nueva se corre un poco respecto de la anterior, para que se vean las dos.
+    const abiertas = [...consolas.values()].filter(c => !c.win.isDestroyed())
+    const ultima = abiertas[abiertas.length - 1]?.win
+    const pos = ultima ? { x: ultima.getBounds().x + 30, y: ultima.getBounds().y + 30 } : {}
+    const c = {
+        cargada: false,
+        cola: [],
+        carpetaLogs: null,
+        win: new BrowserWindow({
+            width: 980,
+            height: 600,
+            ...pos,
+            minWidth: 640,
+            minHeight: 360,
+            icon: getPlatformIcon('potato/icono'),
+            title: titulo,
+            backgroundColor: '#1E221D',
+            show: false,
+            webPreferences: {
+                preload: path.join(__dirname, 'app', 'assets', 'js', 'consolapreload.js'),
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: true
+            }
+        })
+    }
+    consolas.set(sid, c)
+    c.win.removeMenu()
+    c.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    c.win.webContents.on('will-navigate', e => e.preventDefault())
+    c.win.webContents.once('did-finish-load', () => {
+        c.cargada = true
+        for(const [canal, datos] of c.cola){
+            c.win.webContents.send(canal, datos)
+        }
+        c.cola = []
+        c.win.showInactive()
+    })
+    c.win.on('closed', () => consolas.delete(sid))
+    c.win.loadFile(path.join(__dirname, 'app', 'consola.html'))
+    return c
+}
+
+function cerrarConsolas(){
+    for(const c of consolas.values()){
+        if(!c.win.isDestroyed()){
+            c.win.close()
+        }
+    }
+}
+
+ipcMain.on('consola:inicio', (event, sid, datos) => {
+    if(!desdeVentanaPrincipal(event) || !Number.isInteger(sid) || consolas.has(sid)){
+        return
+    }
+    const titulo = `${datos?.textos?.ventana ?? 'Consola del juego'} · ${datos?.titulo ?? ''}`
+    const c = abrirConsola(sid, titulo)
+    c.carpetaLogs = typeof datos?.carpetaLogs === 'string' ? datos.carpetaLogs : null
+    aConsola(sid, 'consola:inicio', { titulo: datos?.titulo ?? '', textos: datos?.textos ?? {} })
+})
+
+ipcMain.on('consola:lineas', (event, sid, lineas) => {
+    if(desdeVentanaPrincipal(event) && Array.isArray(lineas)){
+        aConsola(sid, 'consola:lineas', lineas)
+    }
+})
+
+ipcMain.on('consola:fin', (event, sid, datos) => {
+    if(desdeVentanaPrincipal(event)){
+        aConsola(sid, 'consola:fin', { codigo: datos?.codigo ?? null })
+    }
+})
+
+ipcMain.handle('consola:copiar', (event, texto) => {
+    if(consolaDe(event) && typeof texto === 'string'){
+        clipboard.writeText(texto)
+        return true
+    }
+    return false
+})
+
+ipcMain.on('consola:abrirCarpeta', event => {
+    // Solo la carpeta que mandó la ventana principal, nunca una que pida la consola.
+    const origen = consolaDe(event)
+    if(origen?.c.carpetaLogs){
+        shell.openPath(origen.c.carpetaLogs)
+    }
+})
+
+ipcMain.handle('consola:reportar', event => {
+    const origen = consolaDe(event)
+    if(origen == null || win == null || win.isDestroyed()){
+        return { ok: false, motivo: 'red' }
+    }
+    const pedido = siguienteReporte++
+    return new Promise(resolver => {
+        const timer = setTimeout(() => {
+            reportesConsola.delete(pedido)
+            resolver({ ok: false, motivo: 'red' })
+        }, 45000)
+        reportesConsola.set(pedido, r => {
+            clearTimeout(timer)
+            reportesConsola.delete(pedido)
+            resolver(r)
+        })
+        win.webContents.send('consola:pedirReporte', pedido, origen.sid)
+    })
+})
+
+ipcMain.on('consola:resultadoReporte', (event, pedido, r) => {
+    if(desdeVentanaPrincipal(event)){
+        reportesConsola.get(pedido)?.(r)
+    }
 })
 
 // Handle trash item.
@@ -260,6 +410,7 @@ function createWindow() {
 
     win.on('closed', () => {
         win = null
+        cerrarConsolas()
     })
 }
 
