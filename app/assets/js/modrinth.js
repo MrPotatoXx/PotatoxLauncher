@@ -202,14 +202,36 @@ exports.instalados = async function(carpeta, { tipo, mc, loader }){
 
 /* ---------- Instalar ---------- */
 
+/** Dominios desde los que se aceptan descargas (los que permite el formato .mrpack). */
+const DOMINIOS_PERMITIDOS = ['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com']
+
+function urlPermitida(url){
+    try {
+        const u = new URL(url)
+        return u.protocol === 'https:' && DOMINIOS_PERMITIDOS.includes(u.hostname.toLowerCase())
+    } catch(_err) {
+        return false
+    }
+}
+exports.urlPermitida = urlPermitida
+
+/**
+ * Baja un archivo y lo compara con su sha1 (obligatorio: sin hash no se instala).
+ */
 async function bajar(archivo, destino){
+    if(!/^[0-9a-f]{40}$/i.test(archivo.hashes?.sha1 ?? '')){
+        throw new Error(`El archivo ${archivo.filename} no trae hash para comprobarlo`)
+    }
+    if(!urlPermitida(archivo.url)){
+        throw new Error(`El archivo ${archivo.filename} viene de un sitio no permitido`)
+    }
     const res = await fetch(archivo.url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(120000) })
     if(!res.ok){
         throw new Error(`No se pudo bajar ${archivo.filename} (${res.status})`)
     }
     const datos = Buffer.from(await res.arrayBuffer())
     const hash = crypto.createHash('sha1').update(datos).digest('hex')
-    if(archivo.hashes?.sha1 && hash !== archivo.hashes.sha1){
+    if(hash !== archivo.hashes.sha1.toLowerCase()){
         throw new Error(`El archivo ${archivo.filename} llegó dañado`)
     }
     await fs.outputFile(destino + '.tmp', datos)
@@ -243,7 +265,7 @@ exports.instalar = async function(proyecto, o){
         }
         const archivo = archivoPrincipal(version)
         o.alDetalle?.(archivo.filename)
-        await bajar(archivo, path.join(o.carpeta, archivo.filename))
+        await bajar(archivo, path.join(o.carpeta, path.basename(archivo.filename)))
         instalados.push(archivo.filename)
         yaInstalados.add(version.project_id)
         for(const dep of version.dependencies ?? []){

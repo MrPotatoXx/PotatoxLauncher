@@ -198,7 +198,7 @@ function crearBuscadorModrinth(o){
         } catch(err) {
             loggerMr.error('No se pudo instalar desde Modrinth.', err)
             mostrarError(tMr('errorTitulo'), err.sinVersion
-                ? tMr('sinVersion', { nombre: hit.title, loader: nombreLoader(ctx.loader), mc: ctx.mc })
+                ? tMr('sinVersion', { nombre: HtmlSeguro.escapar(hit.title), loader: nombreLoader(ctx.loader), mc: ctx.mc })
                 : tMr('errorTexto'))
         }
         buscar(true)

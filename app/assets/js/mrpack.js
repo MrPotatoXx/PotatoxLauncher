@@ -13,6 +13,8 @@ const fs       = require('fs-extra')
 const path     = require('path')
 const crypto   = require('crypto')
 const AdmZip   = require('adm-zip')
+// Las rutas del .mrpack son ajenas y el mensaje de error se muestra como HTML.
+const { escapar } = require('./html')
 const { LoggerUtil } = require('helios-core')
 
 const Modrinth   = require('./modrinth')
@@ -200,11 +202,11 @@ exports.importar = async function(rutaMrpack, o = {}){
         for(const f of archivos){
             const destino = rutaSegura(carpeta, f.path)
             if(destino == null){
-                throw errorMostrable(Lang().queryJS('inicio.mrpack.rutaInvalida', { ruta: f.path }))
+                throw errorMostrable(Lang().queryJS('inicio.mrpack.rutaInvalida', { ruta: escapar(f.path) }))
             }
-            const url = (f.downloads ?? []).find(u => /^https:\/\//i.test(u))
+            const url = (f.downloads ?? []).find(u => Modrinth.urlPermitida(u))
             if(url == null){
-                throw errorMostrable(Lang().queryJS('inicio.mrpack.sinDescarga', { ruta: f.path }))
+                throw errorMostrable(Lang().queryJS('inicio.mrpack.sinDescarga', { ruta: escapar(f.path) }))
             }
             o.alDetalle?.(path.basename(f.path))
             await Modrinth.bajar({ url, filename: path.basename(f.path), hashes: { sha1: f.hashes?.sha1 } }, destino)
@@ -220,7 +222,7 @@ exports.importar = async function(rutaMrpack, o = {}){
                 const relativa = entrada.entryName.substring(prefijo.length)
                 const destino = rutaSegura(carpeta, relativa)
                 if(destino == null){
-                    throw errorMostrable(Lang().queryJS('inicio.mrpack.rutaInvalida', { ruta: entrada.entryName }))
+                    throw errorMostrable(Lang().queryJS('inicio.mrpack.rutaInvalida', { ruta: escapar(entrada.entryName) }))
                 }
                 await fs.outputFile(destino, entrada.getData())
             }

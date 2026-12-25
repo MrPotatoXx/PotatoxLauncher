@@ -123,7 +123,113 @@ let config = null
  * Save the current configuration to a file.
  */
 exports.save = function(){
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 4), 'UTF-8')
+    const texto = JSON.stringify(paraGuardar(config), null, 4)
+    // Primero a un archivo aparte y después se reemplaza: si se corta a la mitad,
+    // config.json sigue entero (con las cuentas).
+    const tmp = configPath + '.tmp'
+    try {
+        fs.writeFileSync(tmp, texto, 'UTF-8')
+        fs.renameSync(tmp, configPath)
+    } catch(err) {
+        logger.warn('No se pudo guardar de forma segura; se escribe directo.', err)
+        fs.writeFileSync(configPath, texto, 'UTF-8')
+        fs.removeSync(tmp)
+    }
+}
+
+/* ---------- Tokens cifrados ----------
+ * Los tokens de las cuentas se guardan cifrados con safeStorage (en index.js).
+ * En memoria siguen en texto, así el resto del launcher no cambia.
+ * Nunca se pierde la sesión por esto:
+ *  - si no se puede cifrar (o el descifrado de prueba no da lo mismo), se guarda como antes;
+ *  - si no se puede descifrar, el valor cifrado se deja tal cual en el archivo.
+ */
+const PREFIJO_CIFRADO = 'cifrado:v1:'
+const CAMPOS_TOKEN = [['accessToken'], ['microsoft', 'access_token'], ['microsoft', 'refresh_token']]
+/** Texto -> cifrado ya comprobado, para no volver a cifrar en cada guardado. */
+const cacheCifrado = new Map()
+let cifradoDisponible = null
+
+function pedirCifrado(op, texto){
+    try {
+        const r = require('electron').ipcRenderer?.sendSync('cifrado', op, texto)
+        return r?.ok ? r.valor : null
+    } catch(_err) {
+        return null
+    }
+}
+
+function cifrar(texto){
+    if(cacheCifrado.has(texto)){
+        return cacheCifrado.get(texto)
+    }
+    if(cifradoDisponible == null){
+        cifradoDisponible = pedirCifrado('disponible') === true
+        if(!cifradoDisponible){
+            logger.warn('El cifrado del sistema no está disponible: los tokens se guardan como antes.')
+        }
+    }
+    if(!cifradoDisponible){
+        return null
+    }
+    const c = pedirCifrado('cifrar', texto)
+    // Solo se usa si al descifrarlo vuelve exactamente lo mismo.
+    if(typeof c !== 'string' || pedirCifrado('descifrar', c) !== texto){
+        logger.warn('No se pudo cifrar un token: se guarda como antes.')
+        return null
+    }
+    cacheCifrado.set(texto, c)
+    return c
+}
+
+function camposDe(cuenta){
+    return CAMPOS_TOKEN.map(ruta => {
+        const padre = ruta.length > 1 ? cuenta[ruta[0]] : cuenta
+        const clave = ruta[ruta.length - 1]
+        return padre != null && typeof padre === 'object' ? { padre, clave } : null
+    }).filter(Boolean)
+}
+
+/** Copia de la configuración con los tokens cifrados (la de memoria no se toca). */
+function paraGuardar(cfg){
+    const cuentas = cfg?.authenticationDatabase
+    if(cuentas == null || Object.keys(cuentas).length === 0){
+        return cfg
+    }
+    const copia = { ...cfg, authenticationDatabase: {} }
+    for(const [uuid, original] of Object.entries(cuentas)){
+        const cuenta = JSON.parse(JSON.stringify(original))
+        for(const { padre, clave } of camposDe(cuenta)){
+            const v = padre[clave]
+            if(typeof v === 'string' && v !== '' && !v.startsWith(PREFIJO_CIFRADO)){
+                const c = cifrar(v)
+                if(c != null){
+                    padre[clave] = PREFIJO_CIFRADO + c
+                }
+            }
+        }
+        copia.authenticationDatabase[uuid] = cuenta
+    }
+    return copia
+}
+
+/** Descifra en memoria los tokens leídos del archivo. Lo que no se pueda, queda como estaba. */
+function descifrarCuentas(cfg){
+    for(const cuenta of Object.values(cfg?.authenticationDatabase ?? {})){
+        for(const { padre, clave } of camposDe(cuenta)){
+            const v = padre[clave]
+            if(typeof v === 'string' && v.startsWith(PREFIJO_CIFRADO)){
+                const cifrado = v.substring(PREFIJO_CIFRADO.length)
+                const texto = pedirCifrado('descifrar', cifrado)
+                if(typeof texto === 'string'){
+                    padre[clave] = texto
+                    cacheCifrado.set(texto, cifrado)
+                } else {
+                    logger.error('No se pudo descifrar un token guardado: se deja como estaba (habrá que volver a iniciar sesión).')
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -150,12 +256,19 @@ exports.load = function(){
         let doValidate = false
         try {
             config = JSON.parse(fs.readFileSync(configPath, 'UTF-8'))
+            descifrarCuentas(config)
             doValidate = true
         } catch (err){
             logger.error(err)
             logger.info('Configuration file contains malformed JSON or is corrupt.')
             logger.info('Generating a new configuration file.')
             fs.ensureDirSync(path.join(configPath, '..'))
+            // Se guarda una copia del archivo dañado antes de reemplazarlo.
+            try {
+                fs.copySync(configPath, `${configPath}.danado-${Date.now()}`)
+            } catch(_err) {
+                // Sin copia: igual se sigue.
+            }
             config = DEFAULT_CONFIG
             exports.save()
         }
@@ -347,6 +460,26 @@ exports.getDiscordActivo = function(){
 
 exports.setDiscordActivo = function(activo){
     config.settings.launcher.discord = activo
+}
+
+/** Mis servidores agregados a mano: [{nombre, direccion, instancia}]. */
+exports.getMisServidores = function(){
+    const v = config.settings.launcher.misServidores
+    return Array.isArray(v) ? v.filter(s => s && typeof s.direccion === 'string') : []
+}
+
+exports.setMisServidores = function(lista){
+    config.settings.launcher.misServidores = lista
+}
+
+/** Direcciones (normalizadas) escondidas de Mis servidores. No se borran de servers.dat. */
+exports.getMisServidoresOcultos = function(){
+    const v = config.settings.launcher.misServidoresOcultos
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []
+}
+
+exports.setMisServidoresOcultos = function(lista){
+    config.settings.launcher.misServidoresOcultos = lista
 }
 
 /** Avisos de Windows (servidor abierto, noticia nueva, actualización lista). Prendidos por defecto. */

@@ -6,7 +6,7 @@
 const fs      = require('fs-extra')
 const path    = require('path')
 const AdmZip  = require('adm-zip')
-const toml    = require('toml')
+const toml    = require('smol-toml')
 
 const DESACTIVADO = '.disabled'
 

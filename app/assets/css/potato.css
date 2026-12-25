@@ -1593,31 +1593,27 @@ body[lanzando] .lanzamientoMascota {
     text-shadow: none;
 }
 
-/* Bienvenida, opciones de login, login y espera. */
+/* Bienvenida, opciones de login y espera. */
 #welcomeContainer,
 #loginOptionsContainer,
-#loginContainer,
 #waitingContainer {
     background: var(--piedra-oscura) url('../images/potato/fondo-carga.jpg') center / cover no-repeat;
 }
 #welcomeContent,
 .loginOptionsContent,
-#loginContent,
 #waitingContent {
     padding: 24px 28px;
     border-radius: 14px;
     background: rgba(44, 49, 42, 0.88);
 }
-#welcomeImageSeal,
-#loginImageSeal {
+#welcomeImageSeal {
     border: 0;
     border-radius: 0;
     background: transparent;
 }
 #welcomeHeader,
 .loginOptionsMainContent h2,
-#waitingTextContainer h2,
-#loginSubheader {
+#waitingTextContainer h2 {
     font-family: var(--fuente-pixel);
     font-weight: 600;
     color: var(--hueso);
@@ -2221,11 +2217,6 @@ body[lanzando] .lanzamientoMascota {
     color: var(--hueso);
 }
 
-/* Ajustes sin servidor elegido (servidor apagado y sin copia guardada). */
-#settingsContainer[sinServidor] .settingsNavItem[rSc="settingsTabMods"],
-#settingsContainer[sinServidor] .settingsNavItem[rSc="settingsTabJava"] {
-    display: none;
-}
 .chipEstado[estado="sinConexion"] .punto { background: var(--gris); }
 .chipEstado[estado="sinConexion"] { color: var(--texto-suave); }
 
@@ -4115,4 +4106,283 @@ summary:focus-visible,
 }
 #seccionServidor .panel.bloqueMundos {
     background: var(--piedra-oscura);
+}
+
+/* Esquina de la barra lateral: aviso de Mojang (solo con problemas), Ajustes
+   como un ítem más y la tarjeta de cuenta a todo el ancho con ⇄ adentro. */
+.navAbajo {
+    margin-top: -10px;
+}
+.mojangAviso {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid rgba(231, 177, 76, 0.35);
+    border-radius: var(--radio-chico);
+    background: rgba(231, 177, 76, 0.1);
+    color: #EBC77E;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: left;
+}
+.mojangAviso[hidden] {
+    display: none;
+}
+.mojangAviso[estado="red"] {
+    border-color: rgba(224, 106, 90, 0.4);
+    background: rgba(224, 106, 90, 0.12);
+    color: #F0897B;
+}
+.mojangAviso svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mojangAviso:hover {
+    filter: brightness(1.15);
+}
+.mojangEstado {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0 6px;
+}
+.mojangLista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+}
+
+.cuentaFila {
+    gap: 0;
+    padding: 4px;
+    border-radius: var(--radio-chico);
+    background: #353B33;
+}
+.cuentaFila #cuentaTarjeta {
+    gap: 10px;
+    padding: 6px;
+    background: transparent;
+}
+.cuentaFila #cuentaTarjeta:hover,
+.cuentaFila #cuentaTarjeta[aria-current="page"] {
+    background: var(--piedra-clara);
+}
+.cuentaFila #cuentaCambiar {
+    width: 30px;
+    height: 48px;
+    border-radius: var(--radio-chico);
+}
+.cuentaFila .cuentaTipo {
+    font-size: 11px;
+}
+
+/* Acerca de con el estilo del launcher. */
+#settingsAboutCurrentContainer {
+    width: 100%;
+    max-width: 820px;
+    box-sizing: border-box;
+    padding: 18px 20px;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--piedra-oscura);
+}
+#settingsAboutCurrentContent {
+    padding: 0;
+}
+#settingsAboutCurrentHeadline {
+    padding-bottom: 12px;
+    border-bottom-color: var(--piedra-borde);
+}
+#settingsAboutTitle {
+    font-size: 20px;
+    font-weight: 600;
+}
+#settingsAboutCurrentVersionCheck {
+    margin: 0 4px 0 6px;
+    width: 18px;
+    height: 18px;
+    line-height: 19px;
+    background: var(--pasto);
+}
+#settingsAboutCurrentVersionTitle {
+    color: var(--pasto-claro);
+    font-family: inherit;
+    font-size: 13px;
+}
+#settingsAboutCurrentVersionLine {
+    color: var(--texto-suave);
+    font-size: 12px;
+    font-weight: 500;
+}
+#settingsAboutButtons {
+    gap: 10px;
+    padding: 14px 0 0;
+    margin: 0;
+}
+#settingsAboutButtons .settingsAboutButton {
+    padding: 8px 14px;
+    border: 1px solid var(--piedra-borde);
+    border-radius: var(--radio-chico);
+    background: var(--piedra);
+    color: var(--hueso);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+#settingsAboutButtons .settingsAboutButton:hover {
+    background: var(--piedra-clara);
+}
+.mojangEstado {
+    margin: 16px 0 4px;
+    padding-top: 14px;
+    border-top: 1px solid var(--piedra-borde);
+}
+.mojangEstado .settingsFieldTitle {
+    font-size: 14px;
+}
+#settingsAboutDisclaimer {
+    padding: 12px 0 0;
+    color: var(--texto-suave);
+}
+#settingsTabAbout .settingsChangelogContainer,
+#settingsTabUpdate .settingsChangelogContainer {
+    width: 100%;
+    max-width: 820px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--piedra-oscura);
+}
+#settingsTabAbout .settingsChangelogHeadline,
+#settingsTabUpdate .settingsChangelogHeadline {
+    border-bottom-color: var(--piedra-borde);
+}
+
+/* Servidores: "Servidores de Potatox" y "Mis servidores". */
+.tituloGrupoServidores {
+    margin: 4px 0 14px;
+    font-size: 18px;
+}
+.cabezaMisServidores {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 34px 0 14px;
+    padding-top: 22px;
+    border-top: 1px solid var(--piedra-borde);
+}
+.cabezaMisServidores h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+}
+.cabezaMisServidores p {
+    margin: 0;
+}
+.cabezaMisServidores .botonSecundario {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+}
+.cabezaMisServidores .botonSecundario svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.listaMisServidores {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.filaMiServidor {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radio);
+    background: var(--piedra-clara);
+}
+.filaMiServidor:hover {
+    background: #4A5247;
+}
+.miServidorIcono {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    image-rendering: pixelated;
+    background: var(--piedra-oscura);
+}
+.miServidorTextos {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.miServidorLinea {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.miServidorNombre {
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.miServidorDetalle,
+.miServidorMotd {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.miServidorMotd {
+    color: #CFC9B6;
+}
+.miServidorInstancia {
+    flex-shrink: 0;
+    max-width: 160px;
+    overflow: hidden;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--piedra-oscura);
+    color: var(--texto-suave);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.filaMiServidor .botonPrincipal {
+    flex-shrink: 0;
+}
+.filaMiServidor .botonIcono svg {
+    fill: currentColor;
+    stroke: none;
+}
+#modalMiServidor .modal {
+    width: 440px;
+}
+#modalMiServidor input[readonly] {
+    opacity: 0.7;
+}
+#miServidorError {
+    margin: 0;
+    color: #F0897B;
+}
+.tituloGrupoServidores + .grillaTarjetas {
+    margin-top: 0;
 }

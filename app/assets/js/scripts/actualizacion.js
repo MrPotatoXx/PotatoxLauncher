@@ -98,15 +98,11 @@ async function actualizacionObligatoriaPendiente(){
 
 /* ---------- Notas: Markdown simple a HTML ---------- */
 
-function escaparAct(t){
-    return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 function notasAHtml(md){
     const lineas = md.replace(RE_OBLIGATORIA, '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)
     let html = ''
     let enLista = false
-    const enLinea = t => escaparAct(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    const enLinea = t => HtmlSeguro.escapar(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     for(const l of lineas){
         const item = /^\s*[-*]\s+(.*)$/.exec(l)
         if(item){

@@ -474,16 +474,10 @@ document.addEventListener('keydown', e => {
         e.preventDefault()
         e.stopPropagation()
     }
-    const menuC = document.getElementById('menuCuentas')
-    const menuI = document.getElementById('menuInstancia')
-    if(!menuC.hidden){
-        cerrarMenuCuentas()
-        document.getElementById('cuentaCambiar').focus()
-        return hecho()
-    }
-    if(!menuI.hidden){
-        cerrarMenuInstancia()
-        tarjetaDelMenu?.focus()
+    // Menús flotantes (crearMenuFlotante, en inicio.js).
+    const menuAbierto = [menuCuentas, menuInstancia, typeof menuMio !== 'undefined' ? menuMio : null].find(m => m?.abierto)
+    if(menuAbierto){
+        menuAbierto.cerrarYVolver()
         return hecho()
     }
     if(!modalLog.hidden){
@@ -496,6 +490,12 @@ document.addEventListener('keydown', e => {
     }
     if(!document.getElementById('modalCrear').hidden){
         cerrarCrear()
+        return hecho()
+    }
+    // Cualquier otra ventana con botón Cancelar (por ejemplo, Agregar servidor).
+    const otra = [...document.querySelectorAll('.modalFondo')].find(m => !m.hidden && m.querySelector('[data-accion="cancelar"]'))
+    if(otra){
+        otra.querySelector('[data-accion="cancelar"]').click()
         return hecho()
     }
     // En un campo de texto con algo escrito, Esc solo lo borra (lo hace el navegador en type=search).

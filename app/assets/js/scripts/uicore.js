@@ -13,6 +13,8 @@ const remote                         = require('@electron/remote')
 const isDev                          = require('./assets/js/isdev')
 const { LoggerUtil }                 = require('helios-core')
 const Lang                           = require('./assets/js/langloader')
+// Texto ajeno dentro de HTML (avisos del launcher): siempre con HtmlSeguro.escapar.
+const HtmlSeguro                     = require('./assets/js/html')
 
 const loggerUICore             = LoggerUtil.getLogger('UICore')
 const loggerAutoUpdater        = LoggerUtil.getLogger('AutoUpdater')
@@ -209,12 +211,12 @@ $(document).on('click', 'a[href^="http"]', function(event) {
 })
 
 /**
- * Opens DevTools window if you hold (ctrl + shift + i).
- * This will crash the program if you are using multiple
- * DevTools, for example the chrome debugger in VS Code. 
+ * Ctrl+Shift+I abre DevTools solo en desarrollo, o en la versión instalada si
+ * se abre con la variable POTATOX_DEVTOOLS=1 (para que el admin diagnostique).
  */
+const devToolsPermitidas = isDev || process.env.POTATOX_DEVTOOLS === '1'
 document.addEventListener('keydown', function (e) {
-    if((e.key === 'I' || e.key === 'i') && e.ctrlKey && e.shiftKey){
+    if(devToolsPermitidas && (e.key === 'I' || e.key === 'i') && e.ctrlKey && e.shiftKey){
         let window = remote.getCurrentWindow()
         window.toggleDevTools()
     }

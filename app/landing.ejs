@@ -45,23 +45,18 @@
             <span id="botonActualizarTexto"></span>
         </button>
 
-        <div id="mojangServicios">
-            <span class="etiquetaChica"><%- lang('inicio.mojangTitulo') %></span>
-            <div id="mojangLista">
-                <span class="mojangItem" data-grupo="login"><span class="punto"></span><%- lang('inicio.mojangLogin') %></span>
-                <span class="mojangItem" data-grupo="sesiones"><span class="punto"></span><%- lang('inicio.mojangSesiones') %></span>
-                <span class="mojangItem" data-grupo="skins"><span class="punto"></span><%- lang('inicio.mojangSkins') %></span>
-            </div>
-            <a id="linkURL" class="mediaURL enlaceRepo" href="<%- lang('landing.mediaGitHubURL') %>">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 22v-3.5a3 3 0 00-.9-2.4c3-.3 6-1.5 6-6.6a5 5 0 00-1.4-3.6 4.7 4.7 0 00-.1-3.6s-1.1-.3-3.6 1.4a12.4 12.4 0 00-6.6 0C5.9 2 4.8 2.3 4.8 2.3a4.7 4.7 0 00-.1 3.6A5 5 0 003.3 9.5c0 5.1 3 6.3 6 6.6a3 3 0 00-.9 2.4V22"/></svg>
-                <%- lang('inicio.repositorio') %>
-            </a>
-        </div>
+        <!-- Servicios de Mojang: solo aparece si alguno falla (el detalle está en Ajustes → Acerca de). -->
+        <button type="button" id="mojangAviso" class="mojangAviso" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
+            <span id="mojangAvisoTexto"></span>
+        </button>
 
+        <div class="navGrupo navAbajo">
         <button class="navBoton" id="settingsMediaButton">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
             <%- lang('inicio.ajustes') %>
         </button>
+        </div>
 
         <div class="cuentaFila">
             <button id="cuentaTarjeta" data-seccion="perfil">
@@ -159,7 +154,22 @@
                         <span class="textoActualizarServidores"><%- lang('inicio.refrescar') %></span>
                     </button>
             </header>
+            <h2 class="tituloPixel tituloGrupoServidores"><%- lang('inicio.servidoresPotatox') %></h2>
             <div class="grillaTarjetas" id="listaServidores"></div>
+
+            <!-- Mis servidores (misservidoresui.js): los de cada uno, de sus instancias. -->
+            <div class="cabezaMisServidores">
+                <div>
+                    <h2 class="tituloPixel"><%- lang('inicio.misServidores') %></h2>
+                    <p class="textoSuave"><%- lang('inicio.misServidoresSub') %></p>
+                </div>
+                <button type="button" class="botonSecundario" id="agregarMiServidor">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    <%- lang('inicio.misServidoresAgregar') %>
+                </button>
+            </div>
+            <div class="listaMisServidores" id="listaMisServidores"></div>
+            <div id="menuMiServidor" class="menuFlotante menuContextual" role="menu" hidden></div>
         </section>
 
         <!-- Noticias (noticias.js) -->
@@ -429,6 +439,29 @@
     <div id="launch_content" hidden></div>
 
     <!-- Crear instancia -->
+    <div id="modalMiServidor" class="modalFondo" hidden>
+        <form class="modal" id="formMiServidor" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="miServidorTitulo">
+            <h2 class="tituloPixel" id="miServidorTitulo"><%- lang('inicio.misServidoresAgregar') %></h2>
+            <label class="campo">
+                <span><%- lang('inicio.miServidorNombre') %></span>
+                <input type="text" id="miServidorNombre" maxlength="80" placeholder="Hypixel">
+            </label>
+            <label class="campo">
+                <span><%- lang('inicio.miServidorDireccion') %></span>
+                <input type="text" id="miServidorDireccion" maxlength="255" placeholder="mc.hypixel.net" required spellcheck="false">
+            </label>
+            <label class="campo">
+                <span><%- lang('inicio.miServidorInstancia') %></span>
+                <select id="miServidorInstancia" class="ajusteSelect"></select>
+            </label>
+            <p class="textoSuave" id="miServidorError" role="alert" hidden></p>
+            <div class="modalAcciones">
+                <button type="button" class="botonSecundario" data-accion="cancelar"><%- lang('inicio.cancelar') %></button>
+                <button type="submit" class="botonPrincipal"><%- lang('inicio.miServidorGuardar') %></button>
+            </div>
+        </form>
+    </div>
+
     <div id="modalCrear" class="modalFondo" hidden>
         <form class="modal" id="formCrear" autocomplete="off">
             <h2 class="tituloPixel" id="crearTitulo"><%- lang('inicio.crearTitulo') %></h2>
@@ -522,8 +555,16 @@
     </div>
 
     <script src="./assets/js/scripts/landing.js"></script>
+    <script src="./assets/js/scripts/landingpreparar.js"></script>
+    <script src="./assets/js/scripts/landingimportar.js"></script>
+    <script src="./assets/js/scripts/landinglanzar.js"></script>
     <script src="./assets/js/scripts/inicio.js"></script>
+    <script src="./assets/js/scripts/inicioinstancias.js"></script>
+    <script src="./assets/js/scripts/inicioarranque.js"></script>
+    <script src="./assets/js/scripts/iniciorendimiento.js"></script>
+    <script src="./assets/js/scripts/iniciocarpetas.js"></script>
     <script src="./assets/js/scripts/noticias.js"></script>
     <script src="./assets/js/scripts/ayuda.js"></script>
     <script src="./assets/js/scripts/modrinthui.js"></script>
+    <script src="./assets/js/scripts/misservidoresui.js"></script>
 </div>

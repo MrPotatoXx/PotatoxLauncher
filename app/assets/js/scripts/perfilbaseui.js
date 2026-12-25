@@ -119,7 +119,7 @@ document.getElementById('perfilBaseAplicar').addEventListener('click', () => {
     if(c == null){
         return
     }
-    setOverlayContent(tPb('aplicarTitulo'), tPb('aplicarTexto', { nombre: escapeImportHtml(c.nombre) }), tPb('aplicarSi'), tPb('aplicarNo'))
+    setOverlayContent(tPb('aplicarTitulo'), tPb('aplicarTexto', { nombre: HtmlSeguro.escapar(c.nombre) }), tPb('aplicarSi'), tPb('aplicarNo'))
     setOverlayHandler(async () => {
         toggleOverlay(false)
         try {
@@ -146,10 +146,10 @@ document.getElementById('perfilBaseAplicar').addEventListener('click', () => {
 async function usarComoPerfilBase(c){
     try {
         await PerfilBase.guardarDesde(c.dir, { nombre: c.nombre, mc: c.mc })
-        setOverlayContent(tPb('usadoTitulo'), tPb('usadoTexto', { nombre: escapeImportHtml(c.nombre) }), Lang.queryJS('inicio.entendido'))
+        setOverlayContent(tPb('usadoTitulo'), tPb('usadoTexto', { nombre: HtmlSeguro.escapar(c.nombre) }), Lang.queryJS('inicio.entendido'))
     } catch(err) {
         if(err.sinAjustes){
-            setOverlayContent(tPb('sinAjustesTitulo'), tPb('sinAjustesTexto', { nombre: escapeImportHtml(c.nombre) }), Lang.queryJS('inicio.entendido'))
+            setOverlayContent(tPb('sinAjustesTitulo'), tPb('sinAjustesTexto', { nombre: HtmlSeguro.escapar(c.nombre) }), Lang.queryJS('inicio.entendido'))
         } else {
             loggerPb.error('No se pudo guardar el perfil base.', err)
             setOverlayContent(tPb('errorTitulo'), tPb('error'), Lang.queryJS('inicio.entendido'))

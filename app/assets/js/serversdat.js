@@ -185,3 +185,40 @@ exports.asegurarServidor = async function(carpeta, s){
     await fs.writeFile(archivo, escribirNbt(raiz))
     return resultado
 }
+
+/**
+ * Lee la lista Multijugador de una carpeta de juego, sin modificarla.
+ * Devuelve [] si no existe, es muy grande o está dañada.
+ *
+ * @param {string} carpeta Carpeta de juego.
+ * @returns {Promise<Array<{nombre: string, direccion: string, icono: string|null}>>}
+ */
+exports.leerLista = async function(carpeta){
+    const archivo = path.join(carpeta, 'servers.dat')
+    try {
+        const st = await fs.stat(archivo)
+        if(!st.isFile() || st.size > 4 * 1024 * 1024){
+            return []
+        }
+        const raiz = leerNbt(await fs.readFile(archivo))
+        const lista = raiz.valor?.get?.('servers')?.valor?.items ?? []
+        const texto = (e, k) => {
+            const v = e instanceof Map ? e.get(k)?.valor : null
+            return typeof v === 'string' ? v.trim() : ''
+        }
+        return lista.slice(0, 500)
+            .filter(e => texto(e, 'ip'))
+            .map(e => {
+                const icono = texto(e, 'icon')
+                return {
+                    nombre: (texto(e, 'name') || texto(e, 'ip')).slice(0, 80),
+                    direccion: texto(e, 'ip').slice(0, 255),
+                    // Solo un PNG en base64: nunca otra cosa en un src.
+                    icono: icono && icono.length < 200000 && /^[A-Za-z0-9+/=\s]+$/.test(icono)
+                        ? 'data:image/png;base64,' + icono.replace(/\s/g, '') : null
+                }
+            })
+    } catch(_err) {
+        return []
+    }
+}

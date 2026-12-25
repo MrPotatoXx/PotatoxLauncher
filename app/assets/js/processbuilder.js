@@ -333,15 +333,21 @@ class ProcessBuilder {
     }
 
     _processAutoConnectArg(args){
-        if(ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect){
-            if(mcVersionAtLeast('1.20', this.server.rawServer.minecraftVersion)){
+        const raw = this.server.rawServer
+        if((ConfigManager.getAutoConnect() || raw.conectarSiempre) && raw.autoconnect){
+            // "Mis servidores": la dirección tal cual (sin puerto, el juego busca el SRV).
+            const directa = typeof raw.direccionJuego === 'string' ? raw.direccionJuego : null
+            if(mcVersionAtLeast('1.20', raw.minecraftVersion)){
                 args.push('--quickPlayMultiplayer')
-                args.push(`${this.server.hostname}:${this.server.port}`)
+                args.push(directa ?? `${this.server.hostname}:${this.server.port}`)
             } else {
+                const m = directa != null ? /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(directa) : null
                 args.push('--server')
-                args.push(this.server.hostname)
-                args.push('--port')
-                args.push(this.server.port)
+                args.push(m ? m[1] : this.server.hostname)
+                if(m == null || m[2] != null){
+                    args.push('--port')
+                    args.push(m ? m[2] : this.server.port)
+                }
             }
         }
     }

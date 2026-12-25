@@ -122,6 +122,13 @@ exports.getStatusModerno = function(address, port = 25565){
         })
         socket.on('data', data => {
             recibido = Buffer.concat([recibido, data])
+            // Un servidor ajeno no puede mandar cualquier cosa: el estado real pesa pocos KB
+            // (el icono es lo más grande).
+            if(recibido.length > 512 * 1024){
+                socket.destroy()
+                reject(new Error('Respuesta demasiado grande'))
+                return
+            }
             try {
                 const largo = leerVarint(recibido, 0)
                 if(largo == null || recibido.length < largo[1] + largo[0]){
@@ -140,7 +147,10 @@ exports.getStatusModerno = function(address, port = 25565){
                     maxPlayers: json.players?.max ?? 0,
                     version: json.version?.name ?? '',
                     motd: motd.replace(/§./g, ''),
-                    jugadores: Array.isArray(json.players?.sample) ? json.players.sample : []
+                    jugadores: Array.isArray(json.players?.sample) ? json.players.sample.slice(0, 20) : [],
+                    // Solo un PNG en base64: nunca otra cosa en un src.
+                    icono: typeof json.favicon === 'string' && json.favicon.length < 200000 && /^data:image\/png;base64,[A-Za-z0-9+/=\s]+$/.test(json.favicon)
+                        ? json.favicon : null
                 })
             } catch(err) {
                 socket.destroy()
@@ -152,4 +162,37 @@ exports.getStatusModerno = function(address, port = 25565){
             reject(err)
         })
     })
+}
+
+/**
+ * Pasa una dirección como la escribe el jugador ("mc.hypixel.net", "1.2.3.4:25566")
+ * a host y puerto. Sin puerto, busca el registro SRV como hace el juego.
+ *
+ * @param {string} direccion
+ * @returns {Promise<{host: string, port: number}>}
+ */
+exports.resolverDireccion = async function(direccion){
+    const d = String(direccion).trim()
+    const m = /^(\[[0-9a-fA-F:]+\]|[^:]+)(?::(\d{1,5}))?$/.exec(d)
+    if(!m){
+        throw new Error('Dirección inválida')
+    }
+    const host = m[1].replace(/^\[|\]$/g, '')
+    if(m[2] != null){
+        return { host, port: Number(m[2]) }
+    }
+    if(!net.isIP(host)){
+        try {
+            const srv = await Promise.race([
+                require('dns').promises.resolveSrv('_minecraft._tcp.' + host),
+                new Promise((_r, rej) => setTimeout(() => rej(new Error('timeout')), 2000))
+            ])
+            if(srv.length > 0){
+                return { host: srv[0].name, port: srv[0].port }
+            }
+        } catch(_err) {
+            // Sin SRV: el puerto de siempre.
+        }
+    }
+    return { host, port: 25565 }
 }

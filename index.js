@@ -2,7 +2,7 @@ const remoteMain = require('@electron/remote/main')
 remoteMain.initialize()
 
 // Requirements
-const { app, BrowserWindow, clipboard, ipcMain, Menu, shell } = require('electron')
+const { app, BrowserWindow, clipboard, ipcMain, Menu, safeStorage, shell } = require('electron')
 const autoUpdater                       = require('electron-updater').autoUpdater
 const ejse                              = require('ejs-electron')
 const isDev                             = require('./app/assets/js/isdev')
@@ -51,6 +51,33 @@ function initAutoUpdater(event, data) {
         event.sender.send('autoUpdateNotification', 'realerror', err)
     }) 
 }
+
+/*
+ * Cifrado de los tokens de las cuentas (configmanager.js los guarda cifrados en
+ * config.json). safeStorage usa DPAPI en Windows: solo este usuario de Windows en
+ * este equipo puede descifrarlos. Solo responde a la ventana principal.
+ */
+ipcMain.on('cifrado', (event, op, texto) => {
+    try {
+        if(win == null || event.sender !== win.webContents){
+            event.returnValue = { ok: false }
+            return
+        }
+        if(op === 'disponible'){
+            // En Linux sin llavero, "basic_text" no protege nada: mejor seguir como antes.
+            const basico = process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text'
+            event.returnValue = { ok: true, valor: safeStorage.isEncryptionAvailable() && !basico }
+        } else if(op === 'cifrar'){
+            event.returnValue = { ok: true, valor: safeStorage.encryptString(String(texto)).toString('base64') }
+        } else if(op === 'descifrar'){
+            event.returnValue = { ok: true, valor: safeStorage.decryptString(Buffer.from(String(texto), 'base64')) }
+        } else {
+            event.returnValue = { ok: false }
+        }
+    } catch(_err) {
+        event.returnValue = { ok: false }
+    }
+})
 
 // Open channel to listen for update actions.
 ipcMain.on('autoUpdateAction', (event, arg, data) => {
@@ -392,6 +419,30 @@ function createWindow() {
         backgroundColor: '#2C312A'
     })
     remoteMain.enable(win.webContents)
+
+    // La ventana principal tiene acceso a Node: nunca debe cargar otra página.
+    // Los enlaces https se abren en el navegador; todo lo demás se niega.
+    const urlApp = pathToFileURL(path.join(__dirname, 'app', 'app.ejs')).toString()
+    const abrirAfuera = url => {
+        try {
+            if(new URL(url).protocol === 'https:'){
+                shell.openExternal(url)
+            }
+        } catch(_err) {
+            // URL inválida: se ignora.
+        }
+    }
+    win.webContents.setWindowOpenHandler(({ url }) => {
+        abrirAfuera(url)
+        return { action: 'deny' }
+    })
+    win.webContents.on('will-navigate', (e, url) => {
+        if(url.split('#')[0] !== urlApp){
+            e.preventDefault()
+            abrirAfuera(url)
+        }
+    })
+    win.webContents.on('will-attach-webview', e => e.preventDefault())
 
     const data = {
         lang: (str, placeHolders) => LangLoader.queryEJS(str, placeHolders)

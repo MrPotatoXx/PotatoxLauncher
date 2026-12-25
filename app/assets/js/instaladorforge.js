@@ -11,6 +11,7 @@ const fs            = require('fs-extra')
 const os            = require('os')
 const path          = require('path')
 const child_process = require('child_process')
+const crypto        = require('crypto')
 const AdmZip        = require('adm-zip')
 const { downloadFile } = require('helios-core/dl')
 const { LoggerUtil }   = require('helios-core')
@@ -42,7 +43,33 @@ exports.bajarInstalador = async function(url){
         logger.error(`Failed to download ${url}`, err)
         throw errorMostrable(Lang.queryJS('landing.forge.downloadFailed'))
     }
+    // El instalador se ejecuta con Java: se compara con el .sha1 que publica el Maven.
+    const esperado = await sha1Publicado(url)
+    if(esperado != null){
+        const real = crypto.createHash('sha1').update(await fs.readFile(ruta)).digest('hex')
+        if(real !== esperado){
+            await fs.remove(carpeta)
+            logger.error(`El instalador ${url} no coincide con su .sha1 (${real} != ${esperado}).`)
+            throw errorMostrable(Lang.queryJS('landing.forge.downloadFailed'))
+        }
+    } else {
+        logger.warn(`No se pudo leer el .sha1 de ${url}: el instalador se usa sin comparar.`)
+    }
     return { ruta, carpeta }
+}
+
+/** El sha1 que publica el Maven junto al archivo, o null si no está. */
+async function sha1Publicado(url){
+    try {
+        const res = await fetch(url + '.sha1', { signal: AbortSignal.timeout(10000) })
+        if(!res.ok){
+            return null
+        }
+        const m = /^[0-9a-f]{40}/i.exec((await res.text()).trim())
+        return m ? m[0].toLowerCase() : null
+    } catch(_err) {
+        return null
+    }
 }
 
 /**

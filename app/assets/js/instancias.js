@@ -511,18 +511,22 @@ function opcionesJava(major){
  * @param {Object} inst La instancia.
  * @param {Array} modulos Los módulos del loader (de perfil()).
  * @param {number} javaMajor La versión de Java que pide Minecraft.
+ * @param {string} [destino] Servidor al que entrar directo ("Mis servidores"), tal como lo escribió el jugador.
  */
-exports.construirServidor = function(inst, modulos, javaMajor){
+exports.construirServidor = function(inst, modulos, javaMajor, destino = null){
     const raw = {
         id: inst.id,
         name: inst.nombre,
         description: '',
         icon: null,
         version: '1.0.0',
-        address: 'localhost',
+        address: destino ?? 'localhost',
         minecraftVersion: inst.mc,
         mainServer: false,
-        autoconnect: false,
+        autoconnect: destino != null,
+        // Elegido a mano: entra aunque "Conectarse automáticamente" esté apagado.
+        conectarSiempre: destino != null,
+        direccionJuego: destino,
         javaOptions: opcionesJava(javaMajor),
         modules: modulos
     }

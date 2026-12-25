@@ -113,7 +113,7 @@ function textoRestante(segundos){
  * @param {string} details The new text for the loading details.
  */
 function setLaunchDetails(details){
-    launch_details_text.innerHTML = details
+    launch_details_text.textContent = details
 }
 
 /**
@@ -124,7 +124,7 @@ function setLaunchDetails(details){
 function setLaunchPercentage(percent){
     launch_progress.setAttribute('max', 100)
     launch_progress.setAttribute('value', percent)
-    launch_progress_label.innerHTML = percent + '%'
+    launch_progress_label.textContent = percent + '%'
 }
 
 /**
@@ -200,7 +200,7 @@ async function antesDeJugar(d){
     if(d.tipo === 'servidor' && typeof estadoServidor === 'function'){
         const clave = estadoServidor(d.id).clave
         if(['apagado', 'cerrado', 'sinConexion', 'proximamente', 'pruebas'].includes(clave)){
-            const seguir = await preguntarAntesDeJugar(q(clave + 'Titulo', { nombre: d.nombre }), q(clave + 'Texto'), q('jugarIgual'))
+            const seguir = await preguntarAntesDeJugar(q(clave + 'Titulo', { nombre: HtmlSeguro.escapar(d.nombre) }), q(clave + 'Texto'), q('jugarIgual'))
             if(!seguir){
                 return false
             }
@@ -208,9 +208,9 @@ async function antesDeJugar(d){
     }
     if(juegosAbiertos.size > 0){
         if(juegoAbiertoEnCarpeta(d.carpeta)){
-            return preguntarAntesDeJugar(q('mismoTitulo', { nombre: d.nombre }), q('mismoTexto'), q('mismoSi'))
+            return preguntarAntesDeJugar(q('mismoTitulo', { nombre: HtmlSeguro.escapar(d.nombre) }), q('mismoTexto'), q('mismoSi'))
         }
-        const abiertos = [...new Set([...juegosAbiertos.values()].map(j => j.nombre))].join(', ')
+        const abiertos = [...new Set([...juegosAbiertos.values()].map(j => HtmlSeguro.escapar(j.nombre)))].join(', ')
         return preguntarAntesDeJugar(q('otroTitulo'), q('otroTexto', { abiertos }), q('otroSi'))
     }
     return true
@@ -273,7 +273,11 @@ async function lanzarServidor(){
  *
  * @param {string} id El id de la instancia (local-...).
  */
-async function lanzarInstancia(id){
+/**
+ * @param {string} id La instancia.
+ * @param {string} [destino] Servidor de "Mis servidores" al que entrar directo.
+ */
+async function lanzarInstancia(id, destino = null){
     // Con una actualización obligatoria pendiente no se juega.
     if(document.body.hasAttribute('actualizacionObligatoria')){
         return
@@ -295,7 +299,7 @@ async function lanzarInstancia(id){
     empezarLanzamiento()
     loggerLanding.info(`Launching local instance ${id}..`)
     idLanzamiento = id
-    ultimoLanzamiento = () => lanzarInstancia(id)
+    ultimoLanzamiento = () => lanzarInstancia(id, destino)
     guardarUltimaSeleccion('instancia', id)
 
     setLaunchDetails(Lang.queryJS('inicio.lanzar.preparando'))
@@ -307,7 +311,7 @@ async function lanzarInstancia(id){
         // Forge y NeoForge corren su instalador con el Java de la instancia: su perfil
         // se arma más abajo, cuando ya hay Java. Vanilla y Fabric, ahora.
         let { modManifest, modulos } = loader.necesitaJava ? { modManifest: null, modulos: [] } : await loader.perfil(inst)
-        let serv = Instancias.construirServidor(inst, modulos, 17)
+        let serv = Instancias.construirServidor(inst, modulos, 17, destino)
 
         setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
         let bajando = false
@@ -325,7 +329,7 @@ async function lanzarInstancia(id){
         remote.getCurrentWindow().setProgressBar(-1)
 
         // Ahora se sabe qué Java pide esta versión de Minecraft.
-        serv = Instancias.construirServidor(inst, modulos, javaMajor)
+        serv = Instancias.construirServidor(inst, modulos, javaMajor, destino)
         ConfigManager.ensureJavaConfig(id, serv.effectiveJavaOptions, null)
         ConfigManager.setModConfiguration(id, { id, mods: {} })
         ConfigManager.save()
@@ -341,7 +345,7 @@ async function lanzarInstancia(id){
                 })
                 modManifest = perfil.modManifest
                 modulos = perfil.modulos
-                serv = Instancias.construirServidor(inst, modulos, javaMajor)
+                serv = Instancias.construirServidor(inst, modulos, javaMajor, destino)
             }
             await ofrecerImportarAjustes(objetivoImportInstancia(Instancias.obtener(id)), id)
             await lanzarProceso(serv, versionData, modManifest, null)
@@ -485,21 +489,33 @@ const refreshMojangStatuses = async function(){
         }
         return 'grey'
     }
+    const conProblemas = []
     for(const [grupo, servicios] of Object.entries(GRUPOS_MOJANG)){
-        const el = document.querySelector(`.mojangItem[data-grupo="${grupo}"]`)
-        el.setAttribute('estado', peor(servicios))
-        el.title = statuses.filter(s => servicios.includes(s.service))
+        const estado = peor(servicios)
+        const detalle = statuses.filter(s => servicios.includes(s.service))
             .map(s => `${s.name}: ${Lang.queryJS('inicio.mojangEstado.' + s.status)}`).join('\n')
+        for(const el of document.querySelectorAll(`.mojangItem[data-grupo="${grupo}"]`)){
+            el.setAttribute('estado', estado)
+            el.title = detalle
+        }
+        if(estado === 'red' || estado === 'yellow'){
+            conProblemas.push({ grupo, estado })
+        }
+    }
+    // En la barra lateral solo si algo falla: con todo bien (o sin saber) no ocupa lugar.
+    const aviso = document.getElementById('mojangAviso')
+    aviso.hidden = conProblemas.length === 0
+    if(conProblemas.length > 0){
+        const nombres = conProblemas.map(p => Lang.queryJS('inicio.mojangGrupo.' + p.grupo)).join(', ')
+        aviso.setAttribute('estado', conProblemas.some(p => p.estado === 'red') ? 'red' : 'yellow')
+        document.getElementById('mojangAvisoTexto').textContent = Lang.queryJS('inicio.mojangProblema', { servicios: nombres })
     }
 }
+document.getElementById('mojangAviso').addEventListener('click', () => abrirAjustesEn('settingsTabAbout'))
 
 refreshMojangStatuses()
 // Refresh statuses every hour. The status page itself refreshes every day so...
 let mojangStatusListener = setInterval(() => refreshMojangStatuses(true), 60*60*1000)
-
-function escaparHtmlFallo(t){
-    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
 
 /**
  * Causa probable de un error, en palabras del jugador (o null si no se sabe).
@@ -549,7 +565,7 @@ function showLaunchFailure(title, desc, err){
         // Sin tokens ni carpeta de usuario, igual que en el reporte.
         const limpio = require('./assets/js/reporte').limpiar(mensaje)
         detalle = (causa ? `<p class="falloCausa">${causa}</p>` : '')
-            + (limpio && limpio !== 'undefined' ? `<code class="falloDetalle">${escaparHtmlFallo(limpio)}</code>` : '')
+            + (limpio && limpio !== 'undefined' ? `<code class="falloDetalle">${HtmlSeguro.escapar(limpio)}</code>` : '')
     }
     setOverlayContent(
         title,
@@ -566,918 +582,3 @@ function showLaunchFailure(title, desc, err){
 
 /* System (Java) Scan */
 
-/**
- * Asynchronously scan the system for valid Java installations.
- *
- * If none is found, the required Java is downloaded into the launcher's data
- * directory without asking: it does not install anything system-wide.
- *
- * @param {boolean} launchAfter Whether we should begin to launch after scanning.
- * @param {boolean} allowDownload Whether Java may be downloaded if none is found.
- */
-async function asyncSystemScan(effectiveJavaOptions, launchAfter = true, allowDownload = true){
-
-    setLaunchDetails(Lang.queryJS('landing.systemScan.checking'))
-    toggleLaunchArea(true)
-    setLaunchPercentage(0, 100)
-
-    const jvmDetails = await discoverBestJvmInstallation(
-        ConfigManager.getDataDirectory(),
-        effectiveJavaOptions.supported
-    )
-
-    if(jvmDetails == null) {
-        if(!allowDownload) {
-            // Se descargó, pero no aparece como válido.
-            showJavaDownloadFailure(effectiveJavaOptions, launchAfter)
-            return
-        }
-        loggerLanding.info(`No compatible Java found, downloading Java ${effectiveJavaOptions.suggestedMajor}.`)
-        try {
-            await downloadJava(effectiveJavaOptions)
-        } catch(err) {
-            loggerLanding.error('Unhandled error in Java Download', err)
-            remote.getCurrentWindow().setProgressBar(-1)
-            showJavaDownloadFailure(effectiveJavaOptions, launchAfter)
-            return
-        }
-        await asyncSystemScan(effectiveJavaOptions, launchAfter, false)
-    } else {
-        // Java installation found, use this to launch the game.
-        const javaExec = javaExecFromRoot(jvmDetails.path)
-        ConfigManager.setJavaExecutable(idLanzamiento, javaExec)
-        ConfigManager.save()
-
-        // We need to make sure that the updated value is on the settings UI.
-        // Just incase the settings UI is already open.
-        if(idLanzamiento === ConfigManager.getSelectedServer()){
-            settingsJavaExecVal.value = javaExec
-            await populateJavaExecDetails(settingsJavaExecVal.value)
-        }
-
-        if(launchAfter){
-            await alTenerJava()
-        }
-    }
-
-}
-
-/**
- * Tell the player that Java could not be downloaded, and offer to retry.
- *
- * @param {Object} effectiveJavaOptions The server's Java options.
- * @param {boolean} launchAfter Whether to launch after a successful retry.
- */
-function showJavaDownloadFailure(effectiveJavaOptions, launchAfter){
-    setOverlayContent(
-        Lang.queryJS('landing.systemScan.javaDownloadFailureTitle'),
-        Lang.queryJS('landing.systemScan.javaDownloadFailureText', { 'major': effectiveJavaOptions.suggestedMajor }),
-        Lang.queryJS('landing.systemScan.javaDownloadRetry'),
-        Lang.queryJS('landing.systemScan.javaDownloadCancel')
-    )
-    if(typeof ofrecerReporte === 'function'){
-        ofrecerReporte({
-            id: idLanzamiento,
-            titulo: Lang.queryJS('landing.systemScan.javaDownloadFailureTitle'),
-            mensaje: Lang.queryJS('landing.systemScan.javaDownloadFailureText', { 'major': effectiveJavaOptions.suggestedMajor }),
-            java: `No se pudo bajar Java ${effectiveJavaOptions.suggestedMajor} (${effectiveJavaOptions.distribution ?? 'distribución por defecto'})`
-        })
-    }
-    setOverlayHandler(() => {
-        toggleOverlay(false)
-        asyncSystemScan(effectiveJavaOptions, launchAfter)
-    })
-    setDismissHandler(() => {
-        toggleOverlay(false)
-        toggleLaunchArea(false)
-    })
-    toggleOverlay(true, true)
-}
-
-/**
- * Distribuciones de Java a probar, en orden: la pedida y después la otra.
- * Así, si Adoptium (Temurin) o Corretto está caído, se baja de la otra.
- *
- * @param {string} pedida La distribución de javaOptions (puede venir vacía).
- * @returns {string[]}
- */
-function distribucionesJava(pedida) {
-    const primera = (pedida || (process.platform === 'darwin' ? 'CORRETTO' : 'TEMURIN')).toUpperCase()
-    const todas = ['TEMURIN', 'CORRETTO']
-    return [primera, ...todas.filter(d => d !== primera)]
-}
-
-/**
- * Busca y descarga el JDK de una distribución.
- *
- * @returns {Promise<Object>} El asset descargado.
- */
-async function descargarJdkDe(distribucion, major) {
-    const asset = await latestOpenJDK(major, ConfigManager.getDataDirectory(), distribucion)
-
-    if(asset == null) {
-        throw new Error(Lang.queryJS('landing.downloadJava.findJdkFailure'))
-    }
-
-    setLaunchDetails(Lang.queryJS('landing.downloadJava.downloadingJava', { 'major': major }))
-    let received = 0
-    await downloadFile(asset.url, asset.path, ({ transferred }) => {
-        received = transferred
-        setDownloadPercentage(Math.trunc((transferred/asset.size)*100))
-    })
-    setDownloadPercentage(100)
-
-    if(received != asset.size) {
-        loggerLanding.warn(`Java Download: Expected ${asset.size} bytes but received ${received}`)
-        if(!await validateLocalFile(asset.path, asset.algo, asset.hash)) {
-            loggerLanding.error(`Hashes do not match, ${asset.id} may be corrupted.`)
-            throw new Error(Lang.queryJS('landing.downloadJava.javaDownloadCorruptedError'))
-        }
-    }
-
-    return asset
-}
-
-async function downloadJava(effectiveJavaOptions) {
-
-    setLaunchDetails(Lang.queryJS('landing.systemScan.javaDownloadPrepare'))
-
-    const major = effectiveJavaOptions.suggestedMajor
-    let asset = null
-    let ultimoError = null
-    for(const distribucion of distribucionesJava(effectiveJavaOptions.distribution)) {
-        try {
-            asset = await descargarJdkDe(distribucion, major)
-            break
-        } catch(err) {
-            ultimoError = err
-            loggerLanding.warn(`No se pudo bajar Java ${major} de ${distribucion}, probando la siguiente.`, err)
-            setLaunchDetails(Lang.queryJS('landing.systemScan.javaDownloadPrepare'))
-        }
-    }
-    if(asset == null) {
-        throw ultimoError
-    }
-
-    // Extract
-    // Show installing progress bar.
-    remote.getCurrentWindow().setProgressBar(2)
-
-    // Wait for extration to complete.
-    const eLStr = Lang.queryJS('landing.downloadJava.extractingJava')
-    let dotStr = ''
-    setLaunchDetails(eLStr)
-    const extractListener = setInterval(() => {
-        if(dotStr.length >= 3){
-            dotStr = ''
-        } else {
-            dotStr += '.'
-        }
-        setLaunchDetails(eLStr + dotStr)
-    }, 750)
-
-    let newJavaExec
-    try {
-        newJavaExec = await extractJdk(asset.path)
-    } finally {
-        clearInterval(extractListener)
-        // Extraction complete, remove the loading from the OS progress bar.
-        remote.getCurrentWindow().setProgressBar(-1)
-    }
-
-    // Extraction completed successfully.
-    ConfigManager.setJavaExecutable(idLanzamiento, newJavaExec)
-    ConfigManager.save()
-
-    setLaunchDetails(Lang.queryJS('landing.downloadJava.javaInstalled'))
-
-}
-
-/**
- * Juegos abiertos ahora (puede haber más de uno: por ejemplo, un mundo creativo
- * mientras se juega en un servidor). El editor de ajustes no guarda en sus carpetas.
- *
- * @type {Map<ChildProcess, {id: string, nombre: string, carpeta: string, desde: number}>}
- */
-const juegosAbiertos = new Map()
-
-/** El launcher se minimizó al abrir un juego (vuelve cuando se cierran todos). */
-let minimizadoPorJuego = false
-
-/** Ajustes → "Al abrir el juego": minimizar (por defecto), cerrar o dejarlo abierto. */
-function alAbrirJuego(){
-    const ventana = remote.getCurrentWindow()
-    const modo = ConfigManager.getAlJugar()
-    // Cerrar solo si el juego va separado: si no, cerrar el launcher lo cerraría.
-    if(modo === 'cerrar' && ConfigManager.getLaunchDetached()){
-        LoggerUtil.getLogger('LaunchSuite').info('Juego abierto: se cierra el launcher (Ajustes → Al abrir el juego).')
-        setTimeout(() => ventana.close(), 1500)
-        return
-    }
-    if(modo !== 'nada' && !ventana.isMinimized()){
-        ventana.minimize()
-        minimizadoPorJuego = true
-    }
-}
-
-/** Cuando se cierra el último juego, el launcher vuelve si se había minimizado. */
-function alCerrarJuego(){
-    if(minimizadoPorJuego && juegosAbiertos.size === 0){
-        minimizadoPorJuego = false
-        const ventana = remote.getCurrentWindow()
-        if(ventana.isMinimized()){
-            ventana.restore()
-        }
-    }
-}
-
-/** ¿Hay un juego abierto en esa carpeta? */
-function juegoAbiertoEnCarpeta(carpeta){
-    const a = path.resolve(carpeta).toLowerCase()
-    for(const j of juegosAbiertos.values()){
-        if(path.resolve(j.carpeta).toLowerCase() === a){
-            return true
-        }
-    }
-    return false
-}
-// Joined server regex
-// Change this if your server uses something different.
-const GAME_JOINED_REGEX = /\[.+\]: Sound engine started/
-const GAME_LAUNCH_REGEX = /^\[.+\]: (?:MinecraftForge .+ Initialized|ModLauncher .+ starting: .+|Loading Minecraft .+ with Fabric Loader .+|Backend library: LWJGL .+)$/
-const MIN_LINGER = 5000
-
-/**
- * Genera en el PC del jugador los jars de cliente que Forge busca en libraries/
- * (client srg, slim y extra de Minecraft, y forge client) corriendo el instalador
- * oficial de Forge. Asi el distro no tiene que incluir codigo de Mojang.
- *
- * Solo aplica a servidores con ForgeHosted y Minecraft 1.13 o superior.
- *
- * @param {Object} serv El servidor seleccionado (HeliosServer).
- * @param {Object} modLoaderData El version manifest de Forge.
- */
-async function ensureForgeInstalled(serv, modLoaderData) {
-    const fs = require('fs-extra')
-    const loggerForge = LoggerUtil.getLogger('ForgeInstaller')
-
-    const forgeModule = serv.modules.find(m => m.rawModule.type === Type.ForgeHosted)
-    if(forgeModule == null) {
-        return
-    }
-    const mcVersion = serv.rawServer.minecraftVersion
-    const [mcMajor, mcMinor] = mcVersion.split('.').map(Number)
-    if(mcMajor < 1 || (mcMajor === 1 && mcMinor < 13)) {
-        return
-    }
-
-    const displayableError = (message) => {
-        const err = new Error(message)
-        err.displayable = message
-        return err
-    }
-
-    const gameArgs = (modLoaderData.arguments && modLoaderData.arguments.game) || []
-    const argValue = (name) => {
-        const i = gameArgs.indexOf(name)
-        return i > -1 ? gameArgs[i + 1] : null
-    }
-    const mcpVersion = argValue('--fml.mcpVersion')
-    const moduleVersion = forgeModule.getMavenComponents().version
-    const forgeVersion = moduleVersion.startsWith(`${mcVersion}-`)
-        ? moduleVersion.substring(mcVersion.length + 1)
-        : argValue('--fml.forgeVersion')
-    if(mcpVersion == null || forgeVersion == null) {
-        throw displayableError(Lang.queryJS('landing.forge.versionUnknown'))
-    }
-
-    const commonDir = ConfigManager.getCommonDirectory()
-    const libDir = path.join(commonDir, 'libraries')
-    const mcpId = `${mcVersion}-${mcpVersion}`
-    const forgeId = `${mcVersion}-${forgeVersion}`
-    const requiredFiles = [
-        path.join('net', 'minecraft', 'client', mcpId, `client-${mcpId}-srg.jar`),
-        path.join('net', 'minecraft', 'client', mcpId, `client-${mcpId}-slim.jar`),
-        path.join('net', 'minecraft', 'client', mcpId, `client-${mcpId}-extra.jar`),
-        path.join('net', 'minecraftforge', 'forge', forgeId, `forge-${forgeId}-client.jar`)
-    ]
-    const findMissing = async () => {
-        const exists = await Promise.all(requiredFiles.map(f => fs.pathExists(path.join(libDir, f))))
-        return requiredFiles.filter((_, i) => !exists[i])
-    }
-
-    let missing = await findMissing()
-    if(missing.length === 0) {
-        loggerForge.info(`Forge ${forgeId} already installed.`)
-        return
-    }
-    loggerForge.info(`Missing Forge files, running installer for ${forgeId}:`, missing)
-
-    setLaunchDetails(Lang.queryJS('landing.forge.preparing'))
-    const start = Date.now()
-    const installerUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${forgeId}/forge-${forgeId}-installer.jar`
-
-    // Mismo camino que las instancias propias con Forge o NeoForge (instaladorforge.js).
-    const InstaladorForge = require('./assets/js/instaladorforge')
-    const { ruta, carpeta } = await InstaladorForge.bajarInstalador(installerUrl)
-    try {
-        await InstaladorForge.correrInstalador({
-            instalador: ruta,
-            carpeta,
-            java: ConfigManager.getJavaExecutable(serv.rawServer.id)
-        })
-    } finally {
-        await fs.remove(carpeta)
-    }
-
-    missing = await findMissing()
-    if(missing.length > 0) {
-        loggerForge.error('Forge installer finished but files are still missing:', missing)
-        throw displayableError(Lang.queryJS('landing.forge.stillMissing', { files: missing.join('<br>') }))
-    }
-    loggerForge.info(`Forge ${forgeId} installed in ${((Date.now() - start) / 1000).toFixed(1)}s.`)
-}
-
-/**
- * Destino de la importación de ajustes para una instancia propia.
- */
-function objetivoImportInstancia(inst){
-    return {
-        id: inst.id,
-        name: inst.nombre,
-        mcVersion: inst.mc,
-        loader: inst.loader,
-        modFiles: [],
-        instanceDir: Instancias.carpeta(inst.id),
-        excludeDirs: [ConfigManager.getInstanceDirectory()]
-    }
-}
-
-/**
- * Servidores e instancias de este launcher que ya tienen ajustes (options.txt),
- * para ofrecerlos como origen. El destino queda afuera.
- */
-async function fuentesPropiasImport(target){
-    const fs = require('fs-extra')
-    const MinecraftImport = require('./assets/js/minecraftimport')
-    const raiz = ConfigManager.getInstanceDirectory()
-    let carpetas = []
-    try {
-        carpetas = await fs.readdir(raiz)
-    } catch(_err) {
-        return []
-    }
-    const distro = DistroAPI.distribution
-    const fuentes = []
-    for(const id of carpetas){
-        const dir = path.join(raiz, id)
-        if(path.resolve(dir).toLowerCase() === path.resolve(target.instanceDir).toLowerCase()){
-            continue
-        }
-        let nombre = null
-        let mcVersion = null
-        let loader = null
-        if(Instancias.esLocal(id)){
-            const inst = Instancias.obtener(id)
-            if(inst == null){
-                continue
-            }
-            nombre = inst.nombre
-            mcVersion = inst.mc
-            loader = inst.loader
-        } else {
-            const serv = distro?.getServerById?.(id)
-            if(serv == null){
-                continue
-            }
-            nombre = serv.rawServer.name
-            mcVersion = serv.rawServer.minecraftVersion
-        }
-        let mtime
-        try {
-            mtime = (await fs.stat(path.join(dir, 'options.txt'))).mtime
-        } catch(_err) {
-            continue
-        }
-        const info = await MinecraftImport.inspectSource(dir)
-        fuentes.push({ launcher: 'potatox', name: nombre, dir, mcVersion, loader, lastPlayed: mtime, found: info.found, dataVersion: info.dataVersion, versionMatch: mcVersion === target.mcVersion })
-    }
-    // Primero las de la misma versión, después la jugada más reciente.
-    fuentes.sort((a, b) => (b.versionMatch - a.versionMatch) || (b.lastPlayed - a.lastPlayed))
-    return fuentes
-}
-
-/**
- * La primera vez que se juega un servidor o una instancia (todavía sin options.txt),
- * pregunta si se quieren traer las teclas y ajustes desde otra instancia de este
- * launcher, desde otro launcher (oficial, CurseForge, Prism...) o desde una carpeta.
- * Se pregunta una vez por cada servidor o instancia.
- *
- * @param {Object} target De getMinecraftImportTarget (servidores) u objetivoImportInstancia.
- * @param {string} id El id del servidor o la instancia.
- */
-async function ofrecerImportarAjustes(target, id) {
-    const fs = require('fs-extra')
-    const MinecraftImport = require('./assets/js/minecraftimport')
-    const q = (key, placeHolders) => Lang.queryJS(`settings.minecraftImport.${key}`, placeHolders)
-
-    if(ConfigManager.getImportOfrecido(id)) {
-        return
-    }
-    if(await fs.pathExists(path.join(target.instanceDir, 'options.txt'))) {
-        return
-    }
-    let fuentes = []
-    try {
-        const [propias, externas] = await Promise.all([
-            fuentesPropiasImport(target),
-            MinecraftImport.detectSources(target).catch(err => {
-                loggerLanding.warn('Could not look for Minecraft installations.', err)
-                return []
-            })
-        ])
-        fuentes = [...propias, ...externas.filter(s => s.found.options)]
-    } catch(err) {
-        loggerLanding.warn('Could not list import sources.', err)
-    }
-    // El perfil base del launcher va primero y recomendado.
-    if(ConfigManager.getPerfilBaseOfrecer()){
-        try {
-            const PerfilBase = require('./assets/js/perfilbase')
-            const estado = await PerfilBase.estado()
-            if(estado != null){
-                fuentes.unshift({ launcher: 'perfilbase', name: null, dir: PerfilBase.dir(), mcVersion: estado.mc, found: { options: true }, esPerfilBase: true, recommended: true })
-            }
-        } catch(err) {
-            loggerLanding.warn('Could not read the base profile.', err)
-        }
-    }
-    fuentes = fuentes.slice(0, 6)
-
-    ConfigManager.setImportOfrecido(id)
-    ConfigManager.save()
-
-    // Sin nada detectado igual se ofrece elegir una carpeta.
-    let elegida = fuentes[0] ?? null
-    const pintarLista = () => {
-        const filas = fuentes.map((s, i) => {
-            const meta = []
-            if(s.mcVersion) meta.push(escapeImportHtml(s.mcVersion))
-            if(s.loader && s.loader !== 'vanilla') meta.push(escapeImportHtml(q(`loaders.${s.loader}`)))
-            if(s.lastPlayed) meta.push(q('lastPlayed', { ago: formatImportAgo(new Date(s.lastPlayed)) }))
-            return `<button class="settingsImportSourceOption" data-fuente="${i}"${s === elegida ? ' selected' : ''}>`
-                + `<span class="settingsImportSourceName">${escapeImportHtml(importSourceTitle(s))}`
-                + (s.recommended ? ` <span class="settingsImportRecommended">${q('recommended')}</span>` : '') + '</span>'
-                + `<span class="settingsImportSourceMeta">${meta.join(' · ')}</span></button>`
-        })
-        filas.push(`<button class="settingsImportSourceOption" data-fuente="otra"><span class="settingsImportSourceName">${q('primerInicioOtraCarpeta')}</span>`
-            + `<span class="settingsImportSourceMeta">${q('primerInicioOtraCarpetaDesc')}</span></button>`)
-        return `<div class="importPrimerInicio">${filas.join('')}</div>`
-    }
-
-    const decision = await new Promise(resolve => {
-        const montar = () => {
-            setOverlayContent(q('primerInicioTitulo'),
-                `${q('primerInicioDesc', { server: escapeImportHtml(target.name) })}${pintarLista()}<span class="importPrimerInicioNota">${q('primerInicioNota')}</span>`,
-                q('firstRunImport'), q('primerInicioNo'))
-            document.getElementById('overlayAcknowledge').disabled = elegida == null
-            for(const b of document.querySelectorAll('.importPrimerInicio [data-fuente]')){
-                b.onclick = async () => {
-                    if(b.dataset.fuente === 'otra'){
-                        const r = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), { properties: ['openDirectory'], title: q('primerInicioOtraCarpeta') })
-                        if(r.canceled || r.filePaths.length === 0){
-                            return
-                        }
-                        const dir = r.filePaths[0]
-                        const info = await MinecraftImport.inspectSource(dir)
-                        if(!info.exists || !info.found.options){
-                            document.querySelector('.importPrimerInicioNota').innerHTML = q('nothingFound')
-                            return
-                        }
-                        const propia = { launcher: 'custom', name: path.basename(dir), dir, found: info.found, dataVersion: info.dataVersion }
-                        fuentes = [propia, ...fuentes.filter(f => f.dir !== dir)].slice(0, 6)
-                        elegida = propia
-                    } else {
-                        elegida = fuentes[Number(b.dataset.fuente)]
-                    }
-                    montar()
-                }
-            }
-        }
-        montar()
-        setOverlayHandler(() => {
-            toggleOverlay(false)
-            resolve(elegida)
-        })
-        setDismissHandler(() => {
-            toggleOverlay(false)
-            resolve(null)
-        })
-        toggleOverlay(true, true)
-    })
-    document.getElementById('overlayAcknowledge').disabled = false
-    setOverlayHandler(null)
-    setDismissHandler(null)
-    if(decision == null) {
-        loggerLanding.info('Minecraft settings import declined.')
-        return
-    }
-
-    try {
-        setLaunchDetails(q('importing'))
-        const sourceTitle = importSourceTitle(decision)
-        let resumen
-        if(decision.esPerfilBase) {
-            await require('./assets/js/perfilbase').aplicar(target.instanceDir)
-            resumen = `${q('summaryFrom', { source: escapeImportHtml(sourceTitle) })}<br>${q('summaryTo', { server: escapeImportHtml(target.name) })}`
-        } else {
-            const selection = {}
-            for(const item of MinecraftImport.ITEMS) {
-                selection[item.key] = item.defaultOn && decision.found[item.key]
-            }
-            const results = await MinecraftImport.importSettings(decision.dir, target.instanceDir, selection)
-            resumen = buildMinecraftImportSummary(results, sourceTitle, target.name)
-        }
-        await new Promise(resolve => {
-            setOverlayContent(q('summaryTitle'), resumen, q('continueButton'))
-            setOverlayHandler(() => {
-                toggleOverlay(false)
-                resolve()
-            })
-            toggleOverlay(true)
-        })
-        setOverlayHandler(null)
-    } catch(err) {
-        // Si falla la importación, el juego igual se lanza con los ajustes por defecto.
-        loggerLanding.error('Error while importing Minecraft settings.', err)
-    }
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
-}
-
-async function offerMinecraftImport(serv) {
-    await ofrecerImportarAjustes(await getMinecraftImportTarget(serv), serv.rawServer.id)
-}
-
-async function dlAsync(login = true) {
-
-    // Login parameter is temporary for debug purposes. Allows testing the validation/downloads without
-    // launching the game.
-
-    const loggerLaunchSuite = LoggerUtil.getLogger('LaunchSuite')
-
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.loadingServerInfo'))
-
-    let distro
-
-    try {
-        distro = await DistroAPI.refreshDistributionOrFallback()
-        onDistroRefresh(distro)
-    } catch(err) {
-        loggerLaunchSuite.error('Unable to refresh distribution index.', err)
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.fatalError'), Lang.queryJS('landing.dlAsync.unableToLoadDistributionIndex'))
-        return
-    }
-
-    const serv = distro.getServerById(ConfigManager.getSelectedServer())
-
-    if(login) {
-        if(ConfigManager.getSelectedAccount() == null){
-            loggerLanding.error('You must be logged into an account.')
-            return
-        }
-    }
-
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.pleaseWait'))
-    toggleLaunchArea(true)
-    setLaunchPercentage(0, 100)
-
-    const fullRepairModule = new FullRepair(
-        ConfigManager.getCommonDirectory(),
-        ConfigManager.getInstanceDirectory(),
-        ConfigManager.getLauncherDirectory(),
-        ConfigManager.getSelectedServer(),
-        DistroAPI.isDevMode()
-    )
-
-    fullRepairModule.spawnReceiver()
-    cancelable(() => fullRepairModule.childProcess.kill())
-
-    fullRepairModule.childProcess.on('error', (err) => {
-        loggerLaunchSuite.error('Error during launch', err)
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.errorDuringLaunchText'), err)
-    })
-    fullRepairModule.childProcess.on('close', (code, _signal) => {
-        if(code !== 0){
-            loggerLaunchSuite.error(`Full Repair Module exited with code ${code}, assuming error.`)
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
-        }
-    })
-
-    loggerLaunchSuite.info('Validating files.')
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
-    let invalidFileCount = 0
-    try {
-        invalidFileCount = await fullRepairModule.verifyFiles(percent => {
-            setLaunchPercentage(percent)
-        })
-        setLaunchPercentage(100)
-    } catch (err) {
-        loggerLaunchSuite.error('Error during file validation.', err)
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileVerificationTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
-        return
-    }
-    
-
-    if(invalidFileCount > 0) {
-        loggerLaunchSuite.info('Downloading files.')
-        setLaunchDetails(Lang.queryJS('landing.dlAsync.downloadingFiles'))
-        setLaunchPercentage(0)
-        try {
-            await fullRepairModule.download(percent => {
-                setDownloadPercentage(percent)
-            })
-            setDownloadPercentage(100)
-        } catch(err) {
-            loggerLaunchSuite.error('Error during file download.', err)
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileDownloadTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
-            return
-        }
-    } else {
-        loggerLaunchSuite.info('No invalid files, skipping download.')
-    }
-
-    // Remove download bar.
-    remote.getCurrentWindow().setProgressBar(-1)
-
-    fullRepairModule.destroyReceiver()
-
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
-
-    const mojangIndexProcessor = new MojangIndexProcessor(
-        ConfigManager.getCommonDirectory(),
-        serv.rawServer.minecraftVersion)
-    const distributionIndexProcessor = new DistributionIndexProcessor(
-        ConfigManager.getCommonDirectory(),
-        distro,
-        serv.rawServer.id
-    )
-
-    // Un servidor Vanilla (sin Forge ni Fabric) no tiene perfil de loader: se lanza como Vanilla.
-    const tieneLoader = serv.modules.some(m => [Type.ForgeHosted, Type.Forge, Type.Fabric].includes(m.rawModule.type))
-    const modLoaderData = tieneLoader ? await distributionIndexProcessor.loadModLoaderVersionJson(serv) : null
-    const versionData = await mojangIndexProcessor.getVersionJson()
-
-    try {
-        await ensureForgeInstalled(serv, modLoaderData)
-    } catch(err) {
-        loggerLaunchSuite.error('Error while preparing Forge.', err)
-        showLaunchFailure(Lang.queryJS('landing.forge.failureTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
-        return
-    }
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
-
-    if(login) {
-        await offerMinecraftImport(serv)
-        await lanzarProceso(serv, versionData, modLoaderData, distro)
-    }
-    return { reparados: invalidFileCount }
-}
-
-/**
- * "Verificar archivos": revisa los archivos del juego y vuelve a bajar los que
- * estén dañados o falten, sin abrir Minecraft. Solo toca archivos del juego
- * (librerías, assets, mods del servidor): mundos, capturas y ajustes no.
- */
-async function verificarArchivos(tipo, id){
-    if(document.body.hasAttribute('lanzando') || document.body.hasAttribute('actualizacionObligatoria')){
-        return
-    }
-    const carpeta = tipo === 'instancia' ? Instancias.carpeta(id) : path.join(ConfigManager.getInstanceDirectory(), id)
-    if(juegoAbiertoEnCarpeta(carpeta)){
-        await preguntarAntesDeJugar(Lang.queryJS('inicio.verificar.abiertoTitulo'), Lang.queryJS('inicio.verificar.abiertoTexto'), Lang.queryJS('inicio.verificar.entendido'))
-        return
-    }
-    empezarLanzamiento()
-    let fallo = false
-    let resultado = null
-    try {
-        if(tipo === 'servidor'){
-            if(ConfigManager.getSelectedServer() !== id){
-                updateSelectedServer((await DistroAPI.getDistribution()).getServerById(id))
-            }
-            resultado = await dlAsync(false)
-            fallo = resultado == null
-        } else {
-            const inst = Instancias.obtener(id)
-            setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
-            toggleLaunchArea(true)
-            setLaunchPercentage(0)
-            const loader = Instancias.LOADERS[inst.loader]
-            // Forge y NeoForge arman su perfil con Java al jugar: acá se revisa la base.
-            const { modulos } = loader.necesitaJava ? { modulos: [] } : await loader.perfil(inst)
-            const serv = Instancias.construirServidor(inst, modulos, 17)
-            const r = await Instancias.prepararArchivos(inst, serv, {
-                cancelable,
-                validando: p => setLaunchPercentage(p),
-                bajando: p => {
-                    setLaunchDetails(Lang.queryJS('landing.dlAsync.downloadingFiles'))
-                    setDownloadPercentage(p)
-                }
-            })
-            resultado = { reparados: r.bajados ?? 0 }
-        }
-    } catch(err) {
-        fallo = true
-        if(!err?.cancelado){
-            LoggerUtil.getLogger('LaunchSuite').error('No se pudieron verificar los archivos.', err)
-            showLaunchFailure(Lang.queryJS('inicio.verificar.errorTitulo'), err?.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'), err)
-        }
-    }
-    remote.getCurrentWindow().setProgressBar(-1)
-    if(lanzamientoCancelado){
-        return
-    }
-    if(!fallo && resultado != null){
-        toggleLaunchArea(false)
-        const n = resultado.reparados ?? 0
-        setOverlayContent(Lang.queryJS('inicio.verificar.listoTitulo'),
-            n > 0 ? Lang.queryJS('inicio.verificar.reparados', { n }) : Lang.queryJS('inicio.verificar.todoBien'),
-            Lang.queryJS('inicio.verificar.entendido'))
-        setOverlayHandler(() => toggleOverlay(false))
-        toggleOverlay(true)
-    }
-}
-
-/**
- * Abre Minecraft con los datos ya preparados. Sirve para servidores y para
- * instancias propias (distro null: sin Discord).
- */
-async function lanzarProceso(serv, versionData, modLoaderData, distro){
-    const loggerLaunchSuite = LoggerUtil.getLogger('LaunchSuite')
-    if(lanzamientoCancelado){
-        return
-    }
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
-    {
-        // El token de Minecraft dura 24 h y antes solo se refrescaba al abrir el launcher.
-        if(!await validateSelectedAccount()) {
-            toggleLaunchArea(false)
-            return
-        }
-
-        // La lista de servidores del juego queda con la dirección de la distribution
-        // (si el admin cambió el puerto, no se queda con el viejo).
-        if(distro != null && serv.rawServer.address){
-            try {
-                const id = serv.rawServer.id
-                const r = await require('./assets/js/serversdat').asegurarServidor(path.join(ConfigManager.getInstanceDirectory(), id), {
-                    nombre: serv.rawServer.name,
-                    direccion: serv.rawServer.address,
-                    anterior: ConfigManager.getDireccionServidor(id)
-                })
-                if(r !== 'igual'){
-                    loggerLaunchSuite.info(`servers.dat: ${serv.rawServer.name} → ${serv.rawServer.address} (${r}).`)
-                }
-                ConfigManager.setDireccionServidor(id, serv.rawServer.address)
-                ConfigManager.save()
-            } catch(err) {
-                loggerLaunchSuite.warn('No se pudo actualizar servers.dat.', err)
-            }
-        }
-
-        const authUser = ConfigManager.getSelectedAccount()
-        loggerLaunchSuite.info(`Sending selected account (${authUser.displayName}) to ProcessBuilder.`)
-        let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion())
-        setLaunchDetails(Lang.queryJS('landing.dlAsync.launchingGame'))
-
-        // const SERVER_JOINED_REGEX = /\[.+\]: \[CHAT\] [a-zA-Z0-9_]{1,16} joined the game/
-        const SERVER_JOINED_REGEX = new RegExp(`\\[.+\\]: \\[CHAT\\] ${authUser.displayName} joined the game`)
-
-        let proc = null
-        const onLoadComplete = () => {
-            toggleLaunchArea(false)
-            if(proc == null){
-                return
-            }
-            if(juegosAbiertos.has(proc)){
-                proc.stdout.on('data', gameStateChange)
-                alAbrirJuego()
-            }
-            proc.stdout.removeListener('data', tempListener)
-            proc.stderr.removeListener('data', gameErrorListener)
-        }
-        const start = Date.now()
-
-        // Attach a temporary listener to the client output.
-        // Will wait for a certain bit of text meaning that
-        // the client application has started, and we can hide
-        // the progress bar stuff.
-        const tempListener = function(data){
-            if(GAME_LAUNCH_REGEX.test(data.trim())){
-                const diff = Date.now()-start
-                if(diff < MIN_LINGER) {
-                    setTimeout(onLoadComplete, MIN_LINGER-diff)
-                } else {
-                    onLoadComplete()
-                }
-            }
-        }
-
-        // Listener for Discord RPC.
-        const gameStateChange = function(data){
-            data = data.trim()
-            if(SERVER_JOINED_REGEX.test(data)){
-                DiscordWrapper.updateDetails(Lang.queryJS('landing.discord.joined'))
-            } else if(GAME_JOINED_REGEX.test(data)){
-                DiscordWrapper.updateDetails(Lang.queryJS('landing.discord.joining'))
-            }
-        }
-
-        const gameErrorListener = function(data){
-            data = data.trim()
-            if(data.indexOf('Could not find or load main class net.minecraft.launchwrapper.Launch') > -1){
-                loggerLaunchSuite.error('Game launch failed, LaunchWrapper was not downloaded properly.')
-                showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.launchWrapperNotDownloaded'))
-            }
-        }
-
-        try {
-            // Build Minecraft process.
-            proc = pb.build()
-
-            // Bind listeners to stdout.
-            proc.stdout.on('data', tempListener)
-            proc.stderr.on('data', gameErrorListener)
-
-            setLaunchDetails(Lang.queryJS('landing.dlAsync.doneEnjoyServer'))
-
-            // Últimas líneas del juego, para explicar qué pasó si se cae.
-            const salida = []
-            const guardarSalida = data => {
-                salida.push(...String(data).split(/\r?\n/))
-                if(salida.length > 4000){
-                    salida.splice(0, salida.length - 4000)
-                }
-            }
-            proc.stdout.on('data', guardarSalida)
-            proc.stderr.on('data', guardarSalida)
-            const inicioJuego = Date.now()
-            const carpetaJuego = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
-            juegosAbiertos.set(proc, { id: serv.rawServer.id, nombre: serv.rawServer.name, carpeta: carpetaJuego, desde: inicioJuego })
-
-            // Consola del juego en vivo (si está activada en Ajustes).
-            let consola = null
-            if(ConfigManager.getConsolaJuego() && typeof textosConsola === 'function'){
-                try {
-                    consola = require('./assets/js/consolajuego').iniciar({
-                        id: serv.rawServer.id,
-                        titulo: serv.rawServer.name,
-                        carpetaLogs: path.join(carpetaJuego, 'logs'),
-                        textos: textosConsola()
-                    })
-                    proc.stdout.on('data', d => consola.agregar(d, 'out'))
-                    proc.stderr.on('data', d => consola.agregar(d, 'err'))
-                } catch(err) {
-                    loggerLaunchSuite.warn('No se pudo abrir la consola del juego.', err)
-                    consola = null
-                }
-            }
-
-            // Discord: "Jugando <nombre>" (si está activado en Ajustes).
-            if(typeof discordJugando === 'function'){
-                discordJugando(serv, distro)
-            }
-
-            const esteJuego = proc
-            esteJuego.on('close', code => {
-                juegosAbiertos.delete(esteJuego)
-                consola?.fin(code)
-                alCerrarJuego()
-                // Tiempo jugado (solo instancias propias; los servidores no se guardan acá).
-                const instJugada = Instancias.obtener(serv.rawServer.id)
-                if(instJugada != null){
-                    const segundos = Math.round((Date.now() - inicioJuego) / 1000)
-                    Instancias.actualizar(instJugada.id, { tiempoJugado: (instJugada.tiempoJugado ?? 0) + segundos })
-                    if(typeof pintarInstancias === 'function'){
-                        pintarInstancias()
-                    }
-                }
-                if(juegosAbiertos.size === 0 && typeof discordEnLauncher === 'function'){
-                    discordEnLauncher()
-                }
-                // 0: el jugador cerró el juego. Otro código: se cayó.
-                if(code != null && code !== 0 && typeof mostrarAyudaCrash === 'function'){
-                    loggerLaunchSuite.warn(`Minecraft se cerró con código ${code}.`)
-                    mostrarAyudaCrash({ carpetaJuego, salida: salida.join('\n'), desde: inicioJuego, codigo: code, servidor: serv })
-                }
-            })
-
-        } catch(err) {
-
-            loggerLaunchSuite.error('Error during launch', err)
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.checkConsoleForDetails'), err)
-
-        }
-    }
-
-}
