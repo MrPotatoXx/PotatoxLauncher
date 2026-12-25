@@ -113,6 +113,10 @@ function iniciarInicio(data){
     })
     cargarNoticias()
     pingTodos()
+    // Mis servidores también van en Inicio: se leen ya (sin ping a todos; sin los de Potatox).
+    if(typeof refrescarMisServidores === 'function'){
+        refrescarMisServidores({ ping: false })
+    }
     if(typeof discordIniciar === 'function'){
         discordIniciar()
     }
@@ -125,6 +129,9 @@ function refrescarInicio(data){
     distroInicio = data
     pintarServidores()
     pintarContinuar()
+    if(typeof refrescarMisServidores === 'function'){
+        refrescarMisServidores({ ping: false })
+    }
 }
 
 /**
@@ -144,7 +151,10 @@ async function refrescarTodo(){
             b.querySelector('.textoActualizarServidores').textContent = texto
         }
     }
-    const etiqueta = tInicioEjsRefrescar ?? (tInicioEjsRefrescar = botones[0]?.querySelector('.textoActualizarServidores').textContent ?? '')
+    for(const b of botones){
+        const span = b.querySelector('.textoActualizarServidores')
+        span.dataset.original ??= span.textContent
+    }
     for(const b of botones){
         b.setAttribute('cargando', '')
         b.disabled = true
@@ -183,12 +193,14 @@ async function refrescarTodo(){
         refrescando = false
         setTimeout(() => {
             if(!refrescando){
-                ponerTexto(etiqueta)
+                for(const b of botones){
+                    const span = b.querySelector('.textoActualizarServidores')
+                    span.textContent = span.dataset.original
+                }
             }
         }, 3000)
     }
 }
-let tInicioEjsRefrescar = null
 for(const b of document.querySelectorAll('[data-accion="actualizarServidores"]')){
     b.addEventListener('click', refrescarTodo)
 }

@@ -306,6 +306,38 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
             }
             proc.stdout.on('data', guardarSalida)
             proc.stderr.on('data', guardarSalida)
+
+            // Servidores a los que entra desde el menú Multijugador: también cuentan para
+            // "lo más jugado", una vez por partida cada uno. El del lanzamiento ya se contó
+            // al apretar Jugar. La dirección de Potatox es la misma para todos sus
+            // servidores: solo cuenta como el de esta partida.
+            {
+                const { clave } = require('./assets/js/misservidores')
+                const { conexionesEnLog } = require('./assets/js/frecuentes')
+                const raw = serv.rawServer
+                const propia = Instancias.obtener(raw.id) != null
+                const dirPotatox = new Set(((distro ?? distroInicio)?.servers ?? []).map(s => clave(s.rawServer.address ?? '')).filter(Boolean))
+                const contados = new Set([propia ? (raw.direccionJuego ? claveUsoMio(raw.direccionJuego) : null) : claveUsoPotatox(raw.id)])
+                proc.stdout.on('data', d => {
+                    let nuevos = 0
+                    for(const direccion of conexionesEnLog(d)){
+                        const k = dirPotatox.has(clave(direccion))
+                            ? (propia ? null : claveUsoPotatox(raw.id))
+                            : claveUsoMio(direccion)
+                        if(k != null && !contados.has(k)){
+                            contados.add(k)
+                            registrarUsoServidor(k)
+                            nuevos++
+                        }
+                    }
+                    if(nuevos > 0){
+                        ConfigManager.save()
+                        if(typeof pintarMiosInicio === 'function'){
+                            pintarMiosInicio()
+                        }
+                    }
+                })
+            }
             const inicioJuego = Date.now()
             const carpetaJuego = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
             juegosAbiertos.set(proc, { id: serv.rawServer.id, nombre: serv.rawServer.name, carpeta: carpetaJuego, desde: inicioJuego })
@@ -346,6 +378,10 @@ async function lanzarProceso(serv, versionData, modLoaderData, distro){
                     if(typeof pintarInstancias === 'function'){
                         pintarInstancias()
                     }
+                }
+                // La lista Multijugador pudo cambiar: Mis servidores (y Inicio) se releen.
+                if(typeof refrescarMisServidores === 'function'){
+                    refrescarMisServidores({ ping: false })
                 }
                 if(juegosAbiertos.size === 0 && typeof discordEnLauncher === 'function'){
                     discordEnLauncher()

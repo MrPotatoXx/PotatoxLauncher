@@ -673,7 +673,7 @@ body[lanzando] .botonJugar {
     flex-shrink: 0;
     display: flex;
     align-items: flex-end;
-    min-height: 240px;
+    min-height: 160px;
     border-radius: 12px;
     overflow: hidden;
     background: var(--piedra-oscura);
@@ -689,7 +689,7 @@ body[lanzando] .botonJugar {
     position: relative;
     width: 100%;
     box-sizing: border-box;
-    padding: 64px 28px 24px;
+    padding: 36px 24px 18px;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -704,7 +704,7 @@ body[lanzando] .botonJugar {
     min-width: 0;
 }
 .bannerNombre {
-    font-size: 40px;
+    font-size: 30px;
     font-weight: 700;
     line-height: 1;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
@@ -4385,4 +4385,189 @@ summary:focus-visible,
 }
 .tituloGrupoServidores + .grillaTarjetas {
     margin-top: 0;
+}
+
+/*
+ * Inicio en una sola cuadrícula: cada bloque con su título arriba y su enlace a la
+ * derecha; un solo tipo de casilla (64 px, ícono de 40) para instancias, servidores
+ * propios, noticias y el pie de las tarjetas de Potatox. Mismo espaciado en todo.
+ */
+#seccionInicio {
+    --espacioInicio: 14px;
+    gap: 24px;
+}
+.bloqueInicio {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+.bloqueInicio[hidden] {
+    display: none;
+}
+.cabezaInicio {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 30px;
+}
+.enlaceInicio,
+.cabezaInicio .botonActualizarServidores {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--radio-chico);
+    background: none;
+    color: var(--pasto-claro);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.enlaceInicio:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--hueso);
+}
+.enlaceInicio[hidden] {
+    display: none;
+}
+.cabezaInicio .botonActualizarServidores svg {
+    width: 15px;
+    height: 15px;
+}
+.cuadriculaInicio {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--espacioInicio);
+}
+.columnasInicio {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--espacioInicio);
+}
+.casillasInicio {
+    display: flex;
+    flex-direction: column;
+    gap: var(--espacioInicio);
+}
+
+/* La casilla. */
+.casillaInicio,
+.noticiaInicio {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 64px;
+    min-width: 0;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--piedra-clara);
+    color: var(--hueso);
+    text-align: left;
+}
+.casillaInicio[role="button"],
+.noticiaInicio {
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+.casillaInicio[role="button"]:hover,
+.noticiaInicio:hover {
+    background: var(--piedra-hover);
+}
+.casillaInicio:focus-visible,
+.noticiaInicio:focus-visible {
+    outline: 2px solid var(--pasto);
+    outline-offset: 2px;
+}
+.casillaIcono,
+.noticiaInicioImagen {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: var(--piedra-oscura);
+    object-fit: cover;
+}
+img.casillaIcono {
+    image-rendering: pixelated;
+}
+.casillaIcono.iconoLoader {
+    padding: 4px;
+    box-sizing: border-box;
+}
+.casillaTextos {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.casillaNombre {
+    overflow: hidden;
+    font-weight: 700;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.casillaDetalle {
+    overflow: hidden;
+    color: var(--texto-suave);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.casillaDetalle .chipEstado {
+    vertical-align: middle;
+    color: inherit;
+}
+.casillaInicio .botonPrincipal {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 6px 16px;
+}
+.casillaAgregar {
+    justify-content: center;
+    gap: 8px;
+    border: 2px dashed #6B7566;
+    background: transparent;
+    color: var(--texto-suave);
+    font-weight: 600;
+    cursor: pointer;
+}
+.casillaAgregar:hover {
+    border-color: var(--pasto);
+    color: var(--hueso);
+}
+.casillaAgregar svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.casillaVacia {
+    background: transparent;
+}
+
+/* Tarjetas de Potatox: paisaje de 100 px y, debajo, la casilla. */
+.tarjetaServidorInicio .tarjetaArte {
+    height: 100px;
+}
+.tarjetaServidorInicio .casillaInicio {
+    width: 100%;
+    border-radius: 0;
+    background: transparent;
+}
+
+/* Noticias: "Leer" a la derecha. */
+.noticiaInicio .noticiaLeer {
+    flex-shrink: 0;
+    margin: 0;
 }

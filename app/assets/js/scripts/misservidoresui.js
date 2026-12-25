@@ -32,7 +32,11 @@ function direccionesPotatox(){
     return new Set((distroInicio?.servers ?? []).map(s => MisServidores.clave(s.rawServer.address ?? '')).filter(Boolean))
 }
 
-async function refrescarMisServidores(){
+/**
+ * @param {{ping?: boolean}} [opciones] ping: false solo lee la lista (Inicio hace
+ *  ping solo a los que muestra).
+ */
+async function refrescarMisServidores({ ping = true } = {}){
     const pedido = ++pedidoMios
     const lista = await MisServidores.listar(instanciasParaMios(), direccionesPotatox())
     if(pedido !== pedidoMios){
@@ -40,8 +44,24 @@ async function refrescarMisServidores(){
     }
     misServidores = lista
     pintarMisServidores()
-    for(const s of lista){
-        pingMio(s)
+    repintarInicioPronto()
+    if(ping){
+        for(const s of lista){
+            pingMio(s)
+        }
+    }
+}
+
+/** Inicio también muestra Mis servidores (iniciomios.js): se repinta una vez por tanda. */
+let repintadoInicio = null
+function repintarInicioPronto(){
+    if(repintadoInicio == null){
+        repintadoInicio = setTimeout(() => {
+            repintadoInicio = null
+            if(typeof pintarMiosInicio === 'function'){
+                pintarMiosInicio()
+            }
+        }, 50)
     }
 }
 
@@ -56,6 +76,7 @@ async function pingMio(s){
     if(fila){
         fila.replaceWith(filaMio(s))
     }
+    repintarInicioPronto()
 }
 
 function pintarMisServidores(){

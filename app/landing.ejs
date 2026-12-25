@@ -113,32 +113,42 @@
                 </div>
             </section>
 
-            <section class="bloque">
-                <div class="bloqueCabeza">
-                    <h3 class="tituloPixel"><%- lang('inicio.servidores') %></h3>
-                    <span class="textoSuave"><%- lang('inicio.servidoresSub') %></span>
-                    <button type="button" class="botonSecundario botonActualizarServidores" data-accion="actualizarServidores" title="<%- lang('inicio.refrescarAtajo') %>">
+            <!-- Inicio en una sola cuadrícula: cada bloque con su título arriba y su enlace a la derecha. -->
+            <section class="bloqueInicio">
+                <div class="cabezaInicio">
+                    <h3 class="tituloPixel"><%- lang('inicio.servidoresPotato') %></h3>
+                    <button type="button" class="enlaceInicio botonActualizarServidores" data-accion="actualizarServidores" title="<%- lang('inicio.refrescarAtajo') %>">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 00-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0014.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>
-                        <span class="textoActualizarServidores"><%- lang('inicio.refrescar') %></span>
+                        <span class="textoActualizarServidores"><%- lang('inicio.refrescarCorto') %></span>
                     </button>
                 </div>
-                <div class="grillaTarjetas" id="inicioServidores"></div>
+                <div class="cuadriculaInicio" id="inicioServidores"></div>
             </section>
 
-            <section class="bloque">
-                <div class="bloqueCabeza">
-                    <h3 class="tituloPixel"><%- lang('inicio.instancias') %></h3>
-                    <span class="textoSuave"><%- lang('inicio.instanciasSub') %></span>
-                </div>
-                <div class="grillaTarjetas" id="inicioInstancias"></div>
-            </section>
+            <!-- Mis instancias y Mis servidores (iniciomios.js): siempre 2 casillas cada una. -->
+            <div class="columnasInicio">
+                <section class="bloqueInicio">
+                    <div class="cabezaInicio">
+                        <h3 class="tituloPixel"><%- lang('inicio.instancias') %></h3>
+                        <button type="button" class="enlaceInicio" id="verTodasInstancias" hidden></button>
+                    </div>
+                    <div class="casillasInicio" id="inicioInstancias"></div>
+                </section>
+                <section class="bloqueInicio">
+                    <div class="cabezaInicio">
+                        <h3 class="tituloPixel"><%- lang('inicio.misServidores') %></h3>
+                        <button type="button" class="enlaceInicio" id="verTodosMios" hidden></button>
+                    </div>
+                    <div class="casillasInicio" id="inicioMisServidores"></div>
+                </section>
+            </div>
 
-            <section class="bloque" id="bloqueNoticias" style="display: none;">
-                <div class="bloqueCabeza">
+            <section class="bloqueInicio" id="bloqueNoticias" style="display: none;">
+                <div class="cabezaInicio">
                     <h3 class="tituloPixel"><%- lang('inicio.noticiasRecientes') %></h3>
-                    <button type="button" class="botonSecundario botonVerTodas" data-accion="verNoticias"><%- lang('inicio.noticiasVerTodas') %></button>
+                    <button type="button" class="enlaceInicio" data-accion="verNoticias"><%- lang('inicio.noticiasVerTodas') %></button>
                 </div>
-                <div class="grillaNoticias" id="listaNoticias"></div>
+                <div class="cuadriculaInicio" id="listaNoticias"></div>
             </section>
         </section>
 
@@ -567,4 +577,5 @@
     <script src="./assets/js/scripts/ayuda.js"></script>
     <script src="./assets/js/scripts/modrinthui.js"></script>
     <script src="./assets/js/scripts/misservidoresui.js"></script>
+    <script src="./assets/js/scripts/iniciomios.js"></script>
 </div>

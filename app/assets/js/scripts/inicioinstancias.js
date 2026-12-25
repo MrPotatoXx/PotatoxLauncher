@@ -122,9 +122,7 @@ const ORDENES_INSTANCIAS = {
 
 function pintarInstancias(){
     const lista = Instancias.listar().sort(ORDENES_INSTANCIAS.reciente)
-    const enInicio = document.getElementById('inicioInstancias')
     const todas = document.getElementById('listaInstancias')
-    enInicio.replaceChildren()
     todas.replaceChildren()
     // Buscador y orden solo en Mis instancias (y solo si hay varias).
     instanciasBuscar.parentElement.hidden = lista.length < 4
@@ -137,15 +135,12 @@ function pintarInstancias(){
     } else if(visibles.length === 0){
         todas.append(vacio(tInicio('sinResultadosInstancias')))
     }
-    for(const inst of lista.slice(0, 5)){
-        enInicio.append(tarjetaInstancia(inst))
-    }
-    // "Crear instancia" ya está arriba: la tarjeta solo cuando no hay ninguna.
-    if(lista.length === 0){
-        enInicio.append(tarjetaNueva())
-    }
     for(const inst of visibles){
         todas.append(tarjetaInstancia(inst, true))
+    }
+    // En Inicio, las 2 más usadas (iniciomios.js).
+    if(typeof pintarInstanciasInicio === 'function'){
+        pintarInstanciasInicio()
     }
 }
 

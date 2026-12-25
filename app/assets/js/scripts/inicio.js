@@ -521,7 +521,6 @@ function fechaCorta(iso){
 function tarjetaNoticia(n){
     // Toda la tarjeta se abre: la noticia completa va en un modal.
     const tarjeta = el('button', 'tarjetaNoticia')
-    tarjeta.title = tInicio('noticiaLeer')
     const img = el('img', 'noticiaImagen')
     img.alt = ''
     img.src = n.imagen ? Servidor.imagen(n.imagen) : `${IMG}/noticia-default.jpg`
@@ -542,6 +541,23 @@ function tarjetaNoticia(n){
     return tarjeta
 }
 
+/** Noticia compacta de Inicio: imagen chica, título, fecha y "Leer" (igual alto que las casillas). */
+function noticiaInicio(n){
+    const tarjeta = el('button', 'noticiaInicio')
+    const img = el('img', 'noticiaInicioImagen')
+    img.alt = ''
+    img.src = n.imagen ? Servidor.imagen(n.imagen) : `${IMG}/noticia-default.jpg`
+    img.onerror = () => {
+        img.onerror = null
+        img.src = `${IMG}/noticia-default.jpg`
+    }
+    const textos = el('span', 'casillaTextos')
+    textos.append(el('span', 'casillaNombre', n.titulo ?? ''), el('span', 'casillaDetalle', n.fecha ? fechaCorta(n.fecha) : (n.etiqueta ?? '')))
+    tarjeta.append(img, textos, el('span', 'noticiaLeer', tInicio('noticiaLeerCorto')))
+    tarjeta.addEventListener('click', () => abrirNoticia(n, seccionActual))
+    return tarjeta
+}
+
 async function cargarNoticias(){
     const bloque = document.getElementById('bloqueNoticias')
     const lista = document.getElementById('listaNoticias')
@@ -558,7 +574,7 @@ async function cargarNoticias(){
     }
     // En Inicio solo las 3 más recientes: el resto está en el apartado Noticias.
     const recientes = [...noticiasCache].sort((a, b) => String(b.fecha ?? '').localeCompare(String(a.fecha ?? ''))).slice(0, 3)
-    lista.replaceChildren(...recientes.map(tarjetaNoticia))
+    lista.replaceChildren(...recientes.map(noticiaInicio))
     bloque.style.display = noticiasCache.length > 0 ? '' : 'none'
     pintarNoticias()
     if(seccionActual === 'servidor'){
@@ -637,16 +653,44 @@ const idVista = () => servidorVista ?? ConfigManager.getSelectedServer()
 function pintarServidores(){
     const servidores = servidoresMostrados()
     // En Inicio, sin servidores (por ejemplo, una cuenta sin acceso a ninguno) no se muestra el bloque.
-    document.getElementById('inicioServidores').closest('.bloque').hidden = servidores.length === 0
-    for(const contenedor of [document.getElementById('inicioServidores'), document.getElementById('listaServidores')]){
+    document.getElementById('inicioServidores').closest('.bloqueInicio').hidden = servidores.length === 0
+    for(const [contenedor, tarjeta] of [[document.getElementById('inicioServidores'), tarjetaServidorInicio], [document.getElementById('listaServidores'), tarjetaServidor]]){
         contenedor.replaceChildren()
         if(servidores.length === 0){
             contenedor.append(vacio(tInicio(Servidor.estado.alcanzable === false ? 'sinServidoresConexion' : 'sinServidores')))
         }
         for(const s of servidores){
-            contenedor.append(tarjetaServidor(s))
+            contenedor.append(tarjeta(s))
         }
     }
+}
+
+/** Tarjeta de Inicio: paisaje arriba y, debajo, ícono, nombre y "Loader versión · estado". */
+function tarjetaServidorInicio(serv){
+    const id = serv.rawServer.id
+    const t = el('button', 'tarjetaServidor tarjetaServidorInicio')
+    t.style.setProperty('--acento', extrasServidores[id]?.colorAcento ?? '#6CC04A')
+    if(ConfigManager.getUltimaSeleccion()?.id === id){
+        t.setAttribute('ultima', '')
+    }
+    const arte = el('div', 'tarjetaArte')
+    arte.style.backgroundImage = fondoServidor(id)
+    const icono = el('img', 'casillaIcono')
+    icono.alt = ''
+    icono.src = serv.rawServer.icon ? Servidor.imagen(serv.rawServer.icon) : 'assets/images/potato/icono-64.png'
+    icono.onerror = () => {
+        icono.onerror = null
+        icono.src = 'assets/images/potato/icono-64.png'
+    }
+    const textos = el('span', 'casillaTextos')
+    const detalle = el('span', 'casillaDetalle', `${nombreLoader(loaderDeServidor(serv))} ${serv.rawServer.minecraftVersion ?? ''}`.trim() + ' · ')
+    detalle.append(chipEstado(id))
+    textos.append(el('span', 'casillaNombre', serv.rawServer.name), detalle)
+    const cuerpo = el('div', 'casillaInicio')
+    cuerpo.append(icono, textos)
+    t.append(arte, cuerpo)
+    t.addEventListener('click', () => abrirServidor(id))
+    return t
 }
 
 async function pingTodos(){

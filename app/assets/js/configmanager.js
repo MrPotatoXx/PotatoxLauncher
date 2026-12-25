@@ -462,6 +462,19 @@ exports.setDiscordActivo = function(activo){
     config.settings.launcher.discord = activo
 }
 
+/**
+ * Veces jugado a cada servidor (de Potatox y propios), por dirección normalizada:
+ * { [clave]: { veces, ultima } }. Para "lo más jugado" en Inicio.
+ */
+exports.getUsoServidores = function(){
+    const v = config.settings.launcher.usoServidores
+    return v != null && typeof v === 'object' && !Array.isArray(v) ? v : {}
+}
+
+exports.setUsoServidores = function(uso){
+    config.settings.launcher.usoServidores = uso
+}
+
 /** Mis servidores agregados a mano: [{nombre, direccion, instancia}]. */
 exports.getMisServidores = function(){
     const v = config.settings.launcher.misServidores

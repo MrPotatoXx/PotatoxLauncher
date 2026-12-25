@@ -300,7 +300,7 @@ async function lanzarInstancia(id, destino = null){
     loggerLanding.info(`Launching local instance ${id}..`)
     idLanzamiento = id
     ultimoLanzamiento = () => lanzarInstancia(id, destino)
-    guardarUltimaSeleccion('instancia', id)
+    guardarUltimaSeleccion('instancia', id, destino)
 
     setLaunchDetails(Lang.queryJS('inicio.lanzar.preparando'))
     toggleLaunchArea(true)
@@ -366,17 +366,41 @@ async function lanzarInstancia(id, destino = null){
 }
 
 /**
- * Recuerda lo último que se jugó, para "Continuar donde quedaste".
+ * Recuerda lo último que se jugó, para "Continuar donde quedaste", y lo cuenta
+ * para "lo más jugado" en Inicio.
+ *
+ * @param {string} tipo 'servidor' (de Potatox) o 'instancia'.
+ * @param {string} id
+ * @param {string} [direccion] Al jugar una instancia, el de Mis servidores al que
+ *  entra directo (se cuenta para elegir cuáles mostrar en Inicio).
  */
-function guardarUltimaSeleccion(tipo, id){
+function guardarUltimaSeleccion(tipo, id, direccion = null){
     ConfigManager.setUltimaSeleccion({ tipo, id })
     if(tipo === 'instancia'){
-        Instancias.actualizar(id, { ultimaVez: new Date().toISOString() })
+        const inst = Instancias.obtener(id)
+        Instancias.actualizar(id, { ultimaVez: new Date().toISOString(), vecesJugada: (inst?.vecesJugada ?? 0) + 1 })
+    }
+    if(tipo === 'servidor'){
+        registrarUsoServidor(claveUsoPotatox(id))
+    } else if(direccion){
+        registrarUsoServidor(claveUsoMio(direccion))
     }
     ConfigManager.save()
     if(typeof pintarContinuar === 'function'){
         pintarContinuar()
     }
+}
+
+/*
+ * Claves de "veces jugado": los de Potatox por id (todos comparten la dirección del
+ * proxy) y los propios por dirección normalizada.
+ */
+const claveUsoPotatox = id => 'p:' + id
+const claveUsoMio = direccion => 's:' + require('./assets/js/misservidores').clave(direccion)
+
+/** Una vez jugado a ese servidor (no guarda: lo hace quien llama). */
+function registrarUsoServidor(clave){
+    ConfigManager.setUsoServidores(require('./assets/js/frecuentes').registrar(ConfigManager.getUsoServidores(), clave))
 }
 
 document.getElementById('launch_button').addEventListener('click', () => lanzarServidor())

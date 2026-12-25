@@ -6,12 +6,20 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# Nunca dos builds del mismo tag a la vez (cada uno crearía su release).
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
 
     permissions:
       contents: write
+
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
       - name: Check out Git repository
@@ -27,6 +35,19 @@ jobs:
         with:
           python-version: 3.x
 
+      # La versión de package.json tiene que coincidir con el tag (vX.Y.Z).
+      - name: Version
+        id: version
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con package.json ($V)."
+            exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+        shell: bash
+
       - name: Install Dependencies
         run: npm ci
         shell: bash
@@ -35,15 +56,74 @@ jobs:
         run: npm test
         shell: bash
 
-      - name: Build
+      # El release se crea ANTES de compilar, como borrador y con las notas de
+      # docs/release-notes.md (el launcher las muestra y lee la línea "obligatoria").
+      # Así electron-builder encuentra el borrador y solo sube archivos: no crea
+      # releases (subiendo en paralelo llegó a crear dos para el mismo tag).
+      # Si ya hay un borrador de un intento anterior, se reutiliza; si ya hay uno
+      # publicado, se para para no tocarlo.
+      - name: Create draft release with notes
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          T=$(cygpath -m "$RUNNER_TEMP")
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$T/releases.json"
+          ESTADO=$(T="$T" node -e "
+            const r = require(process.env.T + '/releases.json').filter(x => x.tag_name === process.env.TAG || x.tag_name === process.env.VERSION)
+            if (r.length === 0) console.log('ninguno')
+            else if (r.length === 1 && r[0].draft) console.log('borrador')
+            else console.log('otro:' + r.map(x => (x.draft ? 'borrador ' : 'publicado ') + x.id).join(', '))
+          ")
+          echo "Releases existentes para $TAG: $ESTADO"
+          if [ "$ESTADO" = "ninguno" ]; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$VERSION" --notes-file docs/release-notes.md
+          elif [ "$ESTADO" = "borrador" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file docs/release-notes.md
+          else
+            echo "::error::Ya hay releases para $TAG ($ESTADO). Revísalos en GitHub antes de volver a correr."
+            exit 1
+          fi
+        shell: bash
+
+      - name: Build
         run: npm run dist:win -- --publish always
         shell: bash
 
-      # Las notas se escriben en docs/release-notes.md y se muestran en el launcher (Acerca de y Actualizaciones).
-      - name: Release notes
+      # Se publica solo si hay exactamente un release para el tag, con el exe, el
+      # blockmap, latest.yml de esta versión y las notas. Si algo falta, queda en
+      # borrador (los jugadores no lo ven) y el build falla.
+      - name: Verify and publish release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "v$(node -p "require('./package.json').version")" --repo "$GITHUB_REPOSITORY" --notes-file docs/release-notes.md
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          T=$(cygpath -m "$RUNNER_TEMP")
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$T/releases.json"
+          ID_LATEST=$(T="$T" node -e "
+            const fs = require('fs')
+            const norm = t => String(t ?? '').replace(/\r\n/g, '\n').trim()
+            const r = require(process.env.T + '/releases.json').filter(x => x.tag_name === process.env.TAG || x.tag_name === process.env.VERSION)
+            const fallas = []
+            if (r.length !== 1) fallas.push('hay ' + r.length + ' releases para ' + process.env.TAG + ' (tiene que haber 1)')
+            const rel = r[0]
+            if (rel) {
+              const nombres = ['Potatox-Launcher-setup.exe', 'Potatox-Launcher-setup.exe.blockmap', 'latest.yml']
+              for (const n of nombres) {
+                const a = rel.assets.find(x => x.name === n)
+                if (!a || a.state !== 'uploaded' || a.size === 0) fallas.push('falta ' + n)
+              }
+              if (norm(rel.body) !== norm(fs.readFileSync('docs/release-notes.md', 'utf8'))) fallas.push('las notas no coinciden con docs/release-notes.md')
+            }
+            if (fallas.length) { console.error(fallas.join('\n')); process.exit(1) }
+            console.log(rel.assets.find(x => x.name === 'latest.yml').id)
+          ")
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$ID_LATEST" > "$T/latest.yml"
+          if ! grep -qx "version: $VERSION" "$T/latest.yml"; then
+            echo "::error::latest.yml no es de la versión $VERSION."
+            cat "$T/latest.yml"
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "Release $TAG publicado."
         shell: bash
